@@ -355,7 +355,8 @@ def warning_lines(snap: budget.Snapshot, floor: float) -> tuple[list[str], Kb | 
 
 def category_kb(txn_id: int, current: str) -> list[list[Btn]]:
     return [[Btn(f"Tukar {CATEGORY_LABEL[cat]}", callback_data=f"cat:{txn_id}:{cat}")
-             for cat in CATEGORIES if cat != current]]
+             for cat in CATEGORIES if cat != current],
+            [Btn("➕ Tambah lagi", callback_data="tx:add"), Btn("↩️ Undo", callback_data=f"tx:undo:{txn_id}")]]
 
 
 async def record_and_reply(update: Update, context: ContextTypes.DEFAULT_TYPE, amount: float,
@@ -447,6 +448,15 @@ async def handle_pending(update: Update, context: ContextTypes.DEFAULT_TYPE, pen
             review = service.answer_review(c, tg_id, review, reason="lain", note=text)
         await send_review_step(update.effective_message, review)
         return
+    if kind == "add":
+        entry = parse_log(text)
+        if entry is None:
+            await update.message.reply_text("Tak faham 😅 Cuba: <code>makan 3 teh</code>, <code>m 20</code> (atau /batal)",
+                                            parse_mode=HTML)
+            return
+        context.user_data.pop("await", None)
+        await record_and_reply(update, context, entry.amount, entry.category, entry.note, "text")
+        return
     if kind == "geng_code":
         code = "".join(ch for ch in text if ch.isalnum())
         if len(code) != 6:
@@ -494,6 +504,32 @@ async def on_category(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     lines = [f"✅ <b>{rm(txn['amount'])}</b>{merchant}", CATEGORY_LABEL[cat], "", *baki_lines(snap)]
     await q.edit_message_text("\n".join(lines), parse_mode=HTML,
                               reply_markup=Kb(category_kb(int(txn_id), cat)))
+
+
+async def on_txn_action(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Buttons under each logged expense: add another one, or undo this one."""
+    q = update.callback_query
+    parts = q.data.split(":")
+    tg_id = update.effective_user.id
+    if parts[1] == "add":
+        await q.answer()
+        context.user_data["await"] = {"kind": "add"}
+        await q.message.reply_text(
+            "Berapa? Contoh: <code>makan 3 teh</code> · <code>m 20</code> · <code>lain 15 buku</code>\n(/batal untuk batal)",
+            parse_mode=HTML)
+        return
+    with db.connect() as c:
+        txn = db.get_txn(c, tg_id, int(parts[2]))
+        if txn is None or not db.delete_txn(c, tg_id, txn["id"]):
+            await q.answer("Dah dipadam.")
+            await q.edit_message_reply_markup(None)
+            return
+        db.log_event(c, tg_id, "undo", txn=txn["id"], source="button")
+        snap = service.snapshot(c, db.get_user(c, tg_id))
+    await q.answer("Dipadam 🗑")
+    what = esc(txn["merchant"]) or CATEGORY_LABEL[txn["category"]]
+    await q.edit_message_text(f"🗑 <s>{rm(txn['amount'])}</s> {what} dipadam\n\n" + "\n".join(baki_lines(snap)),
+                              parse_mode=HTML)
 
 
 # Commands ------------------------------------------------------------------------------
@@ -1213,6 +1249,7 @@ def build_app(token: str) -> Application:
     app.add_handler(CommandHandler("web", cmd_web))
     app.add_handler(CommandHandler("help", cmd_help))
     app.add_handler(CallbackQueryHandler(on_category, pattern=r"^cat:"))
+    app.add_handler(CallbackQueryHandler(on_txn_action, pattern=r"^tx:"))
     app.add_handler(CallbackQueryHandler(on_checkin, pattern=r"^chk:"))
     app.add_handler(CallbackQueryHandler(on_recap, pattern=r"^rc:"))
     app.add_handler(CallbackQueryHandler(on_forgot, pattern=r"^fg:"))
