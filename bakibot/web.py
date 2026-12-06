@@ -329,6 +329,15 @@ async def index(request: web.Request) -> web.FileResponse:
     return web.FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+async def api_link(request: web.Request) -> web.Response:
+    """Inside the Telegram desktop app: hand the Mini App a browser login link, so it can open the full site."""
+    tg_id = verify_init_data(request.headers.get("X-Init-Data", ""), config.BOT_TOKEN)
+    if tg_id is None:
+        raise web.HTTPUnauthorized(text=json.dumps({"error": "login"}), content_type="application/json")
+    base = (config.WEB_URL or f"https://{request.host}").rstrip("/")
+    return ok({"url": f"{base}/?t={make_link_token(tg_id, config.BOT_TOKEN)}"})
+
+
 async def demo(request: web.Request) -> web.Response:
     """Public demo for judges: the same page, with sample data mocked in the browser. No login."""
     page = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -353,6 +362,7 @@ def build_web(ptb=None) -> web.Application:
         web.get("/demo", demo),
         web.get("/demo.js", demo_js),
         web.get("/api/home", api_home),
+        web.get("/api/link", api_link),
         web.get("/api/spending", api_spending),
         web.get("/api/history", api_history),
         web.post("/api/txns", api_add_txn),
