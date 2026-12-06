@@ -1,7 +1,7 @@
 # BakiBot 
 
 A Telegram bot that helps Malaysian students keep track of their **makan** and **minyak** money.
-After you pay, type how much (e.g. `makan 12`) and BakiBot tells you how much you have left for today.
+After you pay, tap **🍛 Makan**, **⛽ Minyak** or **📦 Lain** and pick the amount. BakiBot tells you how much you have left for today.
 
 ## Try it
 
@@ -12,13 +12,13 @@ After you pay, type how much (e.g. `makan 12`) and BakiBot tells you how much yo
 The bot fills in example data, so you can see every feature straight away.
 
 **Use it for real:** tap **Start** and answer 5 short questions.
-After you pay for something, type it, e.g. `makan 12`. The bot replies with how much you have left for today.
+After you pay, tap **🍛 Makan** (or Minyak / Lain) at the bottom and pick the amount. The bot replies with how much you have left for today.
 
 **No Telegram?** Open the demo website above.
 
 ## What it does
 
-- **Log in a second.** Type `8` (makan RM8), `m 20` (minyak RM20) or `lain 15 buku` (other).
+- **Log in two taps.** Tap **🍛 Makan**, **⛽ Minyak** or **📦 Lain** under the chat, then tap the amount. Undo or add more with one tap.
 - **Daily budget.** Your makan money is split across the days until payday. Spend too much today and tomorrow's budget adjusts.
 - **Tabung.** Whatever you don't spend on makan goes into a virtual tabung at the end of the day.
 - **Reminders.** At lunch and dinner the bot asks "Dah makan? Berapa?". At 10 PM it shows today's list so you can add anything you forgot.
@@ -65,10 +65,3 @@ Tests: `pip install pytest && python -m pytest`
 - `bakibot/budget.py` – budget maths
 - `bakibot/parsing.py` – reading what you type
 - `bakibot/db.py`, `bakibot/service.py` – database and tabung
-
-
-- `bakibot/budget.py` – pure budget maths (tested)
-- `bakibot/parsing.py` – parsing typed logs (tested)
-- `bakibot/db.py`, `bakibot/service.py` – SQLite storage, day closing, tabung
-- `bakibot/bot.py` – Telegram handlers and scheduled jobs
-- `bakibot/web.py`, `bakibot/static/index.html` – web dashboard and its API
