@@ -1,0 +1,142 @@
+from datetime import date
+
+import pytest
+
+from bakibot import config, db, service
+
+
+@pytest.fixture()
+def conn(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "t.db"))
+    db.init()
+    with db.connect() as c:
+        db.save_user(c, 1, chat_id=1, name="A", income=1200, payday_day=25, commitments=300,
+                     saving_aim=100, fuel_weekly=40, daily_aim=20, floor=10, lunch_time="13:30",
+                     dinner_time="20:00", recap_time="22:00", first_day="2026-12-01", last_closed=None)
+        yield c
+
+
+def _txn(c, day, amount, cat="makan"):
+    c.execute("INSERT INTO txns (tg_id, ts, day, amount, category, merchant, source)"
+              " VALUES (1, ?, ?, ?, ?, '', 'text')", (day + "T12:00:00+08:00", day, amount, cat))
+
+
+def test_lazy_closure_fills_tabung_once(conn):
+    _txn(conn, "2026-12-01", 12)
+    _txn(conn, "2026-12-02", 20)
+    user = db.get_user(conn, 1)
+    snap = service.snapshot(conn, user, today=date(2026, 12, 3))
+    assert snap.tabung == 8
+    assert snap.today_budget == 20  # saved money left the pool, so budget holds
+    service.snapshot(conn, user, today=date(2026, 12, 3))
+    assert db.tabung_total(conn, 1) == 8  # not counted twice
+    assert service.current_streak(conn, 1) == 2
+
+
+def test_withdraw_raises_budget(conn, monkeypatch):
+    monkeypatch.setattr(db, "today", lambda: date(2026, 12, 2))
+    _txn(conn, "2026-12-01", 5)
+    user = db.get_user(conn, 1)
+    before = service.snapshot(conn, user, today=date(2026, 12, 2))
+    moved = service.withdraw_tabung(conn, 1, 100)
+    assert moved == 15
+    after = service.snapshot(conn, user, today=date(2026, 12, 2))
+    assert after.tabung == 0
+    assert after.today_budget > before.today_budget
+
+
+def _review_user(conn, monkeypatch, goal=5000):
+    db.save_user(conn, 1, goal_name="Earphones", goal_target=goal, payday_day=25, first_day="2026-11-20")
+    monkeypatch.setattr(db, "today", lambda: date(2026, 12, 25))
+    _txn(conn, "2026-11-20", 10)  # RM10 under budget that day
+    return db.get_user(conn, 1)
+
+
+def test_review_missed_goal_asks_reason_then_carry(conn, monkeypatch):
+    user = _review_user(conn, monkeypatch)
+    assert service.ensure_review(conn, user, today=date(2026, 12, 24))["cycle_start"] == "2026-11-20"
+    r = service.ensure_review(conn, user, today=date(2026, 12, 25))
+    assert (r["cycle_start"], r["cycle_end"]) == ("2026-11-25", "2026-12-24")
+    assert r["achieved"] == 0 and service.review_needs(r) == "reason"
+    assert service.ensure_review(conn, user, today=date(2026, 12, 25))["id"] == r["id"]  # made once
+    r = service.answer_review(conn, 1, r, reason="makan")
+    assert service.review_needs(r) == "carry"
+    before = db.tabung_total(conn, 1)
+    r = service.answer_review(conn, 1, r, carry=False)
+    assert service.review_needs(r) is None and before > 0 and db.tabung_total(conn, 1) == 0
+
+
+def test_review_carry_keeps_tabung_and_reached_goal_skips_reason(conn, monkeypatch):
+    user = _review_user(conn, monkeypatch, goal=1)
+    r = service.ensure_review(conn, user, today=date(2026, 12, 25))
+    assert r["achieved"] == 1 and service.review_needs(r) == "carry"
+    before = db.tabung_total(conn, 1)
+    service.answer_review(conn, 1, r, carry=True)
+    assert db.tabung_total(conn, 1) == before
+
+
+def test_no_review_for_user_who_joined_this_cycle(conn):
+    user = db.get_user(conn, 1)  # first_day 2026-12-01, payday 25
+    assert service.ensure_review(conn, user, today=date(2026, 12, 20)) is None
+
+
+def _user(c, tg_id, name):
+    db.save_user(c, tg_id, chat_id=tg_id, name=name, income=1200, payday_day=25, commitments=300,
+                 saving_aim=100, fuel_weekly=40, daily_aim=20, floor=10, lunch_time="13:30",
+                 dinner_time="20:00", recap_time="22:00", first_day="2026-12-01", last_closed=None)
+
+
+def test_geng_many_circles_join_and_leave(conn):
+    _user(conn, 2, "B")
+    status, kolej = service.geng_create_named(conn, 1, "Geng Kolej")
+    _, rumah = service.geng_create_named(conn, 1, "Geng Rumah")
+    assert status == "ok" and kolej != rumah
+    assert service.geng_join_code(conn, 2, kolej.lower()) == ("ok", "Geng Kolej")
+    assert service.geng_join_code(conn, 2, f" {rumah[:3]}-{rumah[3:]} ")[0] == "ok"
+    assert service.geng_join_code(conn, 2, kolej)[0] == "already"
+    assert service.geng_join_code(conn, 2, "ZZZZZZ")[0] == "notfound"
+    view = service.geng_view(conn, 2)
+    assert [g["name"] for g in view] == ["Geng Kolej", "Geng Rumah"]
+    assert {m["name"] for m in view[0]["members"]} == {"A", "B"}
+    assert "amount" not in str(view[0]["members"])
+    service.geng_leave_code(conn, 2, kolej)
+    assert [g["name"] for g in service.geng_view(conn, 2)] == ["Geng Rumah"]
+
+
+def test_geng_limit(conn):
+    for i in range(db.MAX_GENGS):
+        assert service.geng_create_named(conn, 1, f"G{i}")[0] == "ok"
+    assert service.geng_create_named(conn, 1, "one more") == ("full", None)
+    _user(conn, 2, "B")
+    _, code = service.geng_create_named(conn, 2, "B's")
+    assert service.geng_join_code(conn, 1, code)[0] == "full"
+
+
+def test_old_single_geng_table_is_migrated(tmp_path, monkeypatch):
+    import sqlite3
+    path = tmp_path / "old.db"
+    monkeypatch.setattr(config, "DB_PATH", str(path))
+    raw = sqlite3.connect(path)
+    raw.execute("CREATE TABLE geng (tg_id INTEGER PRIMARY KEY, code TEXT, joined_at TEXT)")
+    raw.executemany("INSERT INTO geng VALUES (?,?,?)", [(1, "ABC234", "2026-12-01"), (2, "ABC234", "2026-12-02")])
+    raw.commit(); raw.close()
+    db.init()
+    with db.connect() as c:
+        assert db.geng_exists(c, "ABC234")
+        assert c.execute("SELECT COUNT(*) FROM geng_members WHERE code='ABC234'").fetchone()[0] == 2
+        assert c.execute("SELECT name FROM sqlite_master WHERE name='geng'").fetchone() is None
+
+
+def test_demo_seed_fills_everything_and_is_hidden_from_real_users(conn):
+    service.seed_demo(conn, 7, 7, "Judge")
+    user = db.get_user(conn, 7)
+    assert user["is_demo"] == 1
+    snap = service.snapshot(conn, user)
+    assert snap.tabung > 0 and service.current_streak(conn, 7) > 0
+    review = service.ensure_review(conn, user)
+    assert review is not None and service.review_needs(review) == "reason"
+    circles = service.geng_view(conn, 7)
+    assert circles[0]["code"] == service.DEMO_GENG[0] and len(circles[0]["members"]) == 4
+    assert all(u["tg_id"] > 0 for u in db.all_users(conn))  # demo friends never get scheduled messages
+    service.seed_demo(conn, 7, 7, "Judge")  # running /demo again starts fresh
+    assert len(service.geng_view(conn, 7)[0]["members"]) == 4
