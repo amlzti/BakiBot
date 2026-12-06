@@ -10,7 +10,7 @@ from datetime import datetime, time, timedelta
 
 from telegram import InlineKeyboardButton as Btn
 from telegram import InlineKeyboardMarkup as Kb
-from telegram import MenuButtonWebApp, Update, WebAppInfo
+from telegram import ForceReply, KeyboardButton, MenuButtonWebApp, ReplyKeyboardMarkup, Update, WebAppInfo
 from telegram.constants import ChatAction, ParseMode
 from telegram.ext import (
     Application, CallbackQueryHandler, CommandHandler, ContextTypes,
@@ -47,7 +47,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     with db.connect() as c:
         existing = db.get_user(c, user.id)
     if existing and update.message.text.startswith("/start"):
-        await update.message.reply_text(help_text(), parse_mode=HTML)
+        await update.message.reply_text(help_text(), parse_mode=HTML, reply_markup=LOG_KB)
         return ConversationHandler.END
     context.user_data.clear()
     context.user_data["plan"] = {}
@@ -268,7 +268,7 @@ async def _finish_onboarding(update: Update, context: ContextTypes.DEFAULT_TYPE,
     extra = f"\n💡 Bawah cadangan, jadi lebih kurang <b>{rm(saved_extra)}</b> extra boleh masuk tabung sebulan." if saved_extra >= 1 else ""
     await update.effective_message.reply_text(
         f"✅ Siap! Bajet makan <b>{rm(aim)}/hari</b>, minyak <b>{rm(p['fuel_weekly'])}/minggu</b>.{extra}\n\n"
-        + usage_text(user), parse_mode=HTML)
+        + usage_text(user), parse_mode=HTML, reply_markup=LOG_KB)
     context.user_data.pop("plan", None)
     return ConversationHandler.END
 
@@ -279,14 +279,28 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     return ConversationHandler.END
 
 
+# The three buttons that always sit under the message box.
+LOG_BUTTONS = {"🍛 Makan": MAKAN, "⛽ Minyak": MINYAK, "📦 Lain": LAIN}
+LOG_KB = ReplyKeyboardMarkup([[KeyboardButton(t) for t in LOG_BUTTONS]], resize_keyboard=True,
+                             is_persistent=True, input_field_placeholder="Tekan butang kat bawah 👇")
+HOW_TO_LOG = "Lepas bayar, tekan <b>🍛 Makan</b>, <b>⛽ Minyak</b> atau <b>📦 Lain</b> kat bawah, pilih jumlah. Siap! 👇"
+
+
+def reminder_line(user) -> str:
+    """Only the reminders still to come today, so a user who joins at 9pm isn't told about lunch."""
+    now = db.now().strftime("%H:%M")
+    later = [f"{label} ({t})" for label, t in (("makan tengah hari", user["lunch_time"]),
+                                                ("makan malam", user["dinner_time"])) if t > now]
+    asks = f"tanya {' dan '.join(later)}" if later else ""
+    recap = f"hantar ringkasan pukul {user['recap_time']}" if user["recap_time"] > now else ""
+    parts = [p for p in (asks, recap) if p]
+    if not parts:
+        return "Esok saya akan tanya waktu makan & hantar ringkasan malam."
+    return "Hari ni saya akan " + ", lepas tu ".join(parts) + "."
+
+
 def usage_text(user) -> str:
-    return (
-        "<b>Cara guna</b>\n"
-        "⌨️ Lepas bayar, taip je: <code>8</code> · <code>makan 12 nasi kandar</code> · "
-        "<code>m 20</code> (minyak) · <code>lain 15 buku</code>\n\n"
-        f"Saya akan tanya masa makan ({user['lunch_time']} & {user['dinner_time']}) "
-        f"dan hantar ringkasan pukul {user['recap_time']}.\n\n" + commands_text()
-    )
+    return f"{HOW_TO_LOG}\n\n{reminder_line(user)}\n/help untuk semua arahan."
 
 
 def commands_text() -> str:
@@ -305,11 +319,7 @@ def commands_text() -> str:
 
 
 def help_text() -> str:
-    return (
-        "<b>BakiBot</b> 🐷\n"
-        "Lepas bayar, taip <code>8</code>, <code>makan 12</code>, "
-        "<code>m 20</code>, <code>lain 15 buku</code>.\n\n" + commands_text()
-    )
+    return "<b>BakiBot</b> 🐷\n" + HOW_TO_LOG + "\n\n" + commands_text()
 
 
 # Helpers ---------------------------------------------------------------------------------
@@ -394,6 +404,14 @@ def money_label(a: float) -> str:
     return f"RM{a:g}" if a == int(a) else f"RM{a:.2f}"
 
 
+async def ask(message, text: str, hint: str) -> None:
+    """Ask for a typed answer. The grey hint shows inside the empty message box."""
+    await message.reply_text(text + "\n<i>(/batal untuk batal)</i>", parse_mode=HTML,
+                             reply_markup=ForceReply(input_field_placeholder=hint[:64]))
+
+
+
+
 # Logging by text ---------------------------------------------------------------
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -403,15 +421,17 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if user is None:
         await update.message.reply_text("Hai! Taip /start dulu untuk set plan 🙂")
         return
+    if update.message.text in LOG_BUTTONS:
+        context.user_data.pop("await", None)
+        await send_amount_picker(update.message, tg_id, LOG_BUTTONS[update.message.text])
+        return
     pending = context.user_data.get("await")
     if pending:
         await handle_pending(update, context, pending)
         return
     entry = parse_log(update.message.text)
     if entry is None:
-        await update.message.reply_text(
-            "Tak faham 😅 Cuba: <code>8</code>, <code>makan 12</code>, <code>m 20</code>, "
-            "<code>lain 15 buku</code>. /help untuk bantuan.", parse_mode=HTML)
+        await update.message.reply_text("Tak faham 😅 " + HOW_TO_LOG, parse_mode=HTML, reply_markup=LOG_KB)
         return
     await record_and_reply(update, context, entry.amount, entry.category, entry.note, "text")
 
@@ -423,7 +443,7 @@ async def handle_pending(update: Update, context: ContextTypes.DEFAULT_TYPE, pen
         entry = parse_log(text) if kind == "forgot" else None
         amount = entry.amount if entry else parse_amount(text)
         if amount is None:
-            await update.message.reply_text("Taip jumlah je. Contoh: 12.50 (atau /batal)")
+            await ask(update.message, "Taip jumlah je ya 🙂", "cth: 12.50")
             return
         context.user_data.pop("await", None)
         merchant = entry.note if entry else ""
@@ -433,7 +453,7 @@ async def handle_pending(update: Update, context: ContextTypes.DEFAULT_TYPE, pen
     if kind == "income_amount":
         amount = parse_amount(text)
         if amount is None:
-            await update.message.reply_text("Taip jumlah je. Contoh: 200 (atau /batal)")
+            await ask(update.message, "Taip jumlah je ya 🙂", "cth: 200")
             return
         context.user_data.pop("await", None)
         await income_amount_received(update, context, pending["income_kind"], amount)
@@ -449,18 +469,20 @@ async def handle_pending(update: Update, context: ContextTypes.DEFAULT_TYPE, pen
         await send_review_step(update.effective_message, review)
         return
     if kind == "add":
+        cat = pending.get("category") or MAKAN
         entry = parse_log(text)
         if entry is None:
-            await update.message.reply_text("Tak faham 😅 Cuba: <code>makan 3 teh</code>, <code>m 20</code> (atau /batal)",
-                                            parse_mode=HTML)
+            await ask(update.message, "Taip nombor je ya 🙂", "cth: 8.50")
             return
         context.user_data.pop("await", None)
-        await record_and_reply(update, context, entry.amount, entry.category, entry.note, "text")
+        # "m 20" typed here still counts as minyak; a plain number uses the category they picked
+        await record_and_reply(update, context, entry.amount, entry.category if entry.category != MAKAN else cat,
+                               entry.note, "text")
         return
     if kind == "geng_code":
         code = "".join(ch for ch in text if ch.isalnum())
         if len(code) != 6:
-            await update.message.reply_text("Kod geng ada 6 huruf. Cuba lagi (atau /batal)")
+            await ask(update.message, "Kod geng ada 6 huruf. Cuba lagi.", "cth: K7M2QX")
             return
         context.user_data.pop("await", None)
         await geng_join_reply(update.message, update.effective_user.id, code)
@@ -481,9 +503,7 @@ async def cancel_pending(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def on_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.message.reply_text(
-        "Taip jumlah je ya 🙂 Contoh: <code>8</code>, <code>makan 12 nasi kandar</code>, <code>m 20</code>",
-        parse_mode=HTML)
+    await update.message.reply_text(HOW_TO_LOG, parse_mode=HTML, reply_markup=LOG_KB)
 
 
 async def on_category(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -506,17 +526,54 @@ async def on_category(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                               reply_markup=Kb(category_kb(int(txn_id), cat)))
 
 
+def amount_picker(tg_id: int, cat: str, back: bool = False) -> tuple[str, Kb]:
+    with db.connect() as c:
+        amounts = habit_amounts(c, tg_id, cat)
+    last = [Btn("✍️ Jumlah lain", callback_data=f"tx:type:{cat}")]
+    if back:
+        last.append(Btn("↩️ Balik", callback_data="tx:add"))
+    kb = Kb([[Btn(money_label(a), callback_data=f"tx:amt:{cat}:{a:g}") for a in amounts], last])
+    return f"➕ {CATEGORY_LABEL[cat]}, berapa?", kb
+
+
+async def send_amount_picker(message, tg_id: int, cat: str) -> None:
+    text, kb = amount_picker(tg_id, cat)
+    await message.reply_text(text, reply_markup=kb)
+
+
 async def on_txn_action(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Buttons under each logged expense: add another one, or undo this one."""
     q = update.callback_query
     parts = q.data.split(":")
     tg_id = update.effective_user.id
-    if parts[1] == "add":
+    action = parts[1]
+    if action in ("add", "cat", "amt", "type", "cancel"):
         await q.answer()
-        context.user_data["await"] = {"kind": "add"}
-        await q.message.reply_text(
-            "Berapa? Contoh: <code>makan 3 teh</code> · <code>m 20</code> · <code>lain 15 buku</code>\n(/batal untuk batal)",
-            parse_mode=HTML)
+    if action == "add":
+        kb = Kb([[Btn(CATEGORY_LABEL[cat], callback_data=f"tx:cat:{cat}") for cat in CATEGORIES],
+                 [Btn("✖️ Batal", callback_data="tx:cancel")]])
+        if q.message.text and q.message.text.startswith("➕"):
+            await q.edit_message_text("➕ Nak tambah apa?", reply_markup=kb)
+        else:
+            await q.message.reply_text("➕ Nak tambah apa?", reply_markup=kb)
+        return
+    if action == "cancel":
+        await q.edit_message_text("Okay 👍")
+        return
+    if action == "cat":
+        text, kb = amount_picker(tg_id, parts[2], back=q.message.text.startswith("➕"))
+        await q.edit_message_text(text, reply_markup=kb)
+        return
+    if action == "amt":
+        cat, amount = parts[2], float(parts[3])
+        await q.edit_message_text(f"➕ {CATEGORY_LABEL[cat]} {money_label(amount)}")
+        await record_and_reply(update, context, amount, cat, "", "button")
+        return
+    if action == "type":
+        cat = parts[2]
+        context.user_data["await"] = {"kind": "add", "category": cat}
+        await q.edit_message_text(f"➕ {CATEGORY_LABEL[cat]}")
+        await ask(q.message, f"{CATEGORY_LABEL[cat]}: taip jumlah.", "cth: 8.50")
         return
     with db.connect() as c:
         txn = db.get_txn(c, tg_id, int(parts[2]))
@@ -646,7 +703,7 @@ async def cmd_web(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.message.reply_text(help_text(), parse_mode=HTML)
+    await update.message.reply_text(help_text(), parse_mode=HTML, reply_markup=LOG_KB)
 
 
 # Geng Jimat (savings circles) -------------------------------------------------------------
@@ -721,12 +778,10 @@ async def on_geng(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     action = q.data.split(":", 2)[1:]
     if action[0] == "join":
         context.user_data["await"] = {"kind": "geng_code"}
-        await q.message.reply_text("🔑 Taip kod geng (6 huruf), contoh <code>K7M2QX</code>. /batal untuk batal.",
-                                   parse_mode=HTML)
+        await ask(q.message, "🔑 Taip kod geng yang kawan bagi (6 huruf).", "cth: K7M2QX")
     elif action[0] == "new":
         context.user_data["await"] = {"kind": "geng_name"}
-        await q.message.reply_text("➕ Nak namakan geng apa? Contoh: <i>Geng Kolej</i>. /batal untuk batal.",
-                                   parse_mode=HTML)
+        await ask(q.message, "➕ Nak namakan geng apa?", "cth: Geng Kolej")
     elif action[0] == "leavemenu":
         with db.connect() as c:
             circles = db.gengs_of(c, tg_id)
@@ -773,7 +828,7 @@ DEMO_TEXT = (
     "supaya you boleh tengok semua feature sekarang.\n\n"
     "Biasanya mesej-mesej ni datang sendiri ikut masa (waktu makan, 10 malam, hari gaji). "
     "Tekan butang untuk cuba terus 👇\n\n"
-    "Atau taip belanja macam biasa: <code>makan 12</code>, <code>m 20</code>, lepas tu /baki.\n"
+    "Nak tambah belanja? Tekan 🍛 Makan, ⛽ Minyak atau 📦 Lain kat bawah.\n"
     "Habis cuba? /padam untuk buang data demo, kemudian /start untuk plan sendiri."
 )
 
@@ -784,6 +839,7 @@ async def run_demo(message, context: ContextTypes.DEFAULT_TYPE, tg) -> None:
         user = db.get_user(c, tg.id)
     context.user_data.clear()
     schedule_user(context.application, user)
+    await message.reply_text("🐷", reply_markup=LOG_KB)  # puts the Makan/Minyak/Lain buttons under the box
     await message.reply_text(DEMO_TEXT, parse_mode=HTML, reply_markup=demo_menu())
 
 
@@ -898,7 +954,7 @@ async def on_checkin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     if choice == "other":
         context.user_data["await"] = {"kind": "checkin", "source": "checkin", "category": MAKAN}
-        await q.message.reply_text("Berapa ringgit? (cth: 9.50)")
+        await ask(q.message, "🍛 Berapa ringgit?", "cth: 9.50")
         return
     await record_and_reply(update, context, float(choice), MAKAN, "", "checkin")
 
@@ -962,8 +1018,11 @@ async def on_forgot(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     _, amount, cat = q.data.split(":")
     if amount == "other":
         context.user_data["await"] = {"kind": "forgot", "source": "recap", "category": cat or None}
-        hint = "Berapa ringgit minyak? (cth: 20)" if cat == MINYAK else "Taip macam biasa, cth: <code>makan 3 teh</code> atau <code>lain 15 buku</code>"
-        await q.message.reply_text(hint, parse_mode=HTML)
+        if cat == MINYAK:
+            await ask(q.message, "⛽ Berapa ringgit minyak?", "cth: 20")
+        else:
+            await q.message.reply_text("Apa yang lupa?", reply_markup=Kb(
+                [[Btn(CATEGORY_LABEL[c], callback_data=f"tx:cat:{c}") for c in CATEGORIES]]))
         return
     await q.edit_message_reply_markup(None)
     await record_and_reply(update, context, float(amount), cat, "", "recap")
@@ -1000,7 +1059,7 @@ async def on_income_kind(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     kind = q.data.split(":")[1]
     await q.edit_message_reply_markup(None)
     context.user_data["await"] = {"kind": "income_amount", "income_kind": kind}
-    await q.message.reply_text(f"{INCOME_KINDS[kind]}: berapa ringgit?")
+    await ask(q.message, f"{INCOME_KINDS[kind]}: berapa ringgit?", "cth: 200")
 
 
 async def income_amount_received(update: Update, context: ContextTypes.DEFAULT_TYPE,
@@ -1155,7 +1214,7 @@ async def on_review(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await q.edit_message_reply_markup(None)
         if kind == "r" and value == "lain":
             context.user_data["await"] = {"kind": "review_note", "review_id": review["id"]}
-            await q.message.reply_text("Ceritakan sikit kenapa. Satu ayat pun okay ✍️")
+            await ask(q.message, "Ceritakan sikit kenapa. Satu ayat pun okay ✍️", "cth: banyak program kelab bulan ni")
             return
         if kind == "r":
             review = service.answer_review(c, tg_id, review, reason=value)
