@@ -1,82 +1,71 @@
 # BakiBot 
 
-A Telegram bot for Malaysian students who pay by QR and lose track of **makan** and **minyak** money.
-After paying, type `8`, `makan 12 nasi kandar` or `m 20` and BakiBot replies with what is left for today.
+A Telegram bot that helps Malaysian students keep track of their **makan** and **minyak** money.
+After you pay, type how much (e.g. `makan 12`) and BakiBot tells you how much you have left for today.
 
-## How to test (for judges)
+## Try it
 
-Replace `YOUR_BOT` and `YOUR_URL` with the live bot username and Railway address.
+- **Bot:** [t.me/BakiBotMY_bot](https://t.me/BakiBotMY_bot)
+- **Demo website, no login:** [worker-production-8c0e8b98.up.railway.app/demo](https://worker-production-8c0e8b98.up.railway.app/demo)
 
-**Option A: the real thing (2 minutes, needs Telegram)**
-1. Open `t.me/YOUR_BOT` and tap **Start**. Answer 5 quick questions (income, payday, commitments, savings, fuel).
-2. Type an expense: `makan 12`, `8`, or `m 20` (minyak). BakiBot replies with what's left for today.
-3. Tap **Dashboard** (bottom left of the chat) to open the website inside Telegram, or type `/web` for a laptop link.
-4. Join our demo circle: type `/geng GENG26`.
+**Fastest (1 minute):** open the bot, tap **Start**, then type `/demo`.
+The bot fills in example data, so you can see every feature straight away.
 
-**Option B: the demo (1 minute, everything already filled in)**
-- In Telegram, type **`/demo`**. BakiBot fills your account with 7 weeks of sample spending, a tabung, a streak, a payday check-in and a Geng. Buttons let you trigger the meal check-in, the 10 PM recap and the payday check-in right away, instead of waiting for those times. Type `/padam` when done, then `/start` to set your own plan.
-- No Telegram? Open **`YOUR_URL/demo`**: the full dashboard with sample data, no login. Nothing you do there is saved.
+**Use it for real:** tap **Start** and answer 5 short questions.
+After you pay for something, type it, e.g. `makan 12`. The bot replies with how much you have left for today.
 
-Demo accounts are marked in the database and left out of `scripts/export_stats.py`, so the real-user numbers stay honest.
+**No Telegram?** Open the demo website above.
 
 ## What it does
 
-| Feature | How |
+- **Log in a second.** Type `8` (makan RM8), `m 20` (minyak RM20) or `lain 15 buku` (other).
+- **Daily budget.** Your makan money is split across the days until payday. Spend too much today and tomorrow's budget adjusts.
+- **Tabung.** Whatever you don't spend on makan goes into a virtual tabung at the end of the day.
+- **Reminders.** At lunch and dinner the bot asks "Dah makan? Berapa?". At 10 PM it shows today's list so you can add anything you forgot.
+- **Payday check-in.** On payday it looks back at last month. If you missed your savings goal, it asks why, then whether to keep the tabung for next month or start fresh.
+- **Geng Jimat.** Join friends' circles with a code (`/geng KOD`) and cheer each other on. Friends only see streaks, never amounts.
+- **Website.** Charts, history, tabung and settings, on phone or laptop. Open it from the **Dashboard** button in the chat or with `/web`.
+
+BakiBot never connects to your bank. It only knows what you tell it.
+
+## Commands
+
+| Command | What it does |
 |---|---|
-| Quick logging | `8` = makan RM8 · `m 20` = minyak · `lain 15 buku` = other. A note like `20 petronas` is filed as minyak. |
-| Monthly plan | `/start` asks income, payday, commitments (tap Sewa, Bil phone, Internet, Langganan, Kirim family, Transport, Ansuran, Lain-lain one by one, or type one total), saving aim, fuel per week, then suggests a daily makan budget. The user picks their own aim. |
-| Daily baki | Today's budget = makan money left ÷ days until payday, so overspending spreads itself over the rest of the month. |
-| Tabung | Unspent makan budget moves to a virtual tabung when the day ends. |
-| Overspend rescue | If tomorrow's budget falls below the floor (RM10), offer to use the tabung. |
-| Tanya (check-ins) | 1:30 PM and 8 PM: "Dah makan? Berapa?" with one-tap amounts. Skipped if a meal is already logged. |
-| Tangkap (nightly recap) | 10 PM: today's list, then *Semua betul / Ada belanja lupa / Ada duit masuk*. |
-| Payday check-in | On payday (9 AM) BakiBot reviews the month that ended. Goal missed: asks why (buttons, or type your own), then whether to carry the tabung to next month or start fresh. Goal reached: carry it or mark it used. The same card shows on the website Home. |
-| Extra money | Elaun, hadiah, hutang dibayar balik, pinjam. New money can cover the gap first, then split tabung/makan. |
-| Demo mode | `/demo` in Telegram and `/demo` on the website (sample data, no login) so anyone can see every feature in a minute. |
-| Proof numbers | Every action is stored in `events`; `scripts/export_stats.py` prints the numbers. |
+| `/start` | Set up your monthly plan |
+| `/baki` | How much is left today |
+| `/hari` | Today's spending |
+| `/undo` | Remove the last entry |
+| `/tabung` | Your savings |
+| `/duitmasuk` | Add extra money (elaun, hadiah…) |
+| `/geng` | Geng Jimat circles |
+| `/web` | Open the website |
+| `/demo` | Try with example data |
+| `/padam` | Delete all your data |
 
-BakiBot never touches bank accounts. It only tracks what the user tells it.
-
-## Run locally
+## Run it yourself
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # then put your BOT_TOKEN from @BotFather in .env
+cp .env.example .env   # put your BOT_TOKEN from @BotFather in .env
 python -m bakibot
 ```
 
-Tests:
+Tests: `pip install pytest && python -m pytest`
 
-```bash
-pip install pytest && python -m pytest
-```
+**Deploy on Railway:** deploy this repo, add a Volume at `/data`, set `BOT_TOKEN` and `DB_PATH=/data/bakibot.db`, generate a domain and set it as `WEB_URL`.
 
-## Deploy on Railway
-
-1. New project → Deploy from GitHub repo → `bakibot`.
-2. Add a **Volume** mounted at `/data`.
-3. Variables: `BOT_TOKEN`, `DB_PATH=/data/bakibot.db`.
-4. Settings → Networking → **Generate Domain**. Copy the `https://...up.railway.app` address and add it as the variable `WEB_URL`.
-5. `railway.json` sets the start command (`python -m bakibot`), one replica and auto-restart. Only run **one** copy of the bot per token (Telegram polling).
-
-The bot and the web dashboard run in the same process and share the database. Railway sets `PORT`, which turns the dashboard on.
-
-## Web dashboard
-
-- Inside Telegram: the **Dashboard** menu button (set automatically when `WEB_URL` is set) opens it as a Mini App. Login uses Telegram's signed data, so no password.
-- In a browser: `/web` sends a private link that logs in for 30 days.
-- Geng Jimat in Telegram: `/geng` lists your circles with buttons to join by code, create, or leave; `/geng K7M2QX` joins directly.
-- Pages: Home, Spending (week/month chart, top places), History (change category, delete), Tabung (savings goal), Geng Jimat (join or create up to 10 circles by code; friends see streaks only, never amounts), Settings.
-- Run locally: set `PORT=8080` and `WEB_URL=http://localhost:8080` in `.env`, then `python -m bakibot`.
-
-## Proof numbers
-
-```bash
-python scripts/export_stats.py /data/bakibot.db
-```
+**Usage numbers** (demo accounts are not counted): `python scripts/export_stats.py /data/bakibot.db`
 
 ## Code map
+
+- `bakibot/bot.py` – Telegram bot
+- `bakibot/web.py`, `bakibot/static/` – website
+- `bakibot/budget.py` – budget maths
+- `bakibot/parsing.py` – reading what you type
+- `bakibot/db.py`, `bakibot/service.py` – database and tabung
+
 
 - `bakibot/budget.py` – pure budget maths (tested)
 - `bakibot/parsing.py` – parsing typed logs (tested)
