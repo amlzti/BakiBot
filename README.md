@@ -1,4 +1,4 @@
-# BakiBot 🐷
+# BakiBot 
 
 A Telegram bot for Malaysian students who pay by QR and lose track of **makan** and **minyak** money.
 After paying, type `8`, `makan 12 nasi kandar` or `m 20` and BakiBot replies with what is left for today.
