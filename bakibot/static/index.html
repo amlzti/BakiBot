@@ -469,7 +469,22 @@ view.addEventListener("submit",async e=>{
   try{await api("/api/settings",{method:"POST",body});toast("Saved")}catch(x){document.getElementById("serr").textContent="Couldn't save. Check the numbers."}
 });
 addEventListener("hashchange",()=>{closeModal();render();scrollTo(0,0)});
-render();
+/* Telegram on a computer opens the dashboard in a small window. Open the full site in the browser instead. */
+const DESKTOP=tg&&["tdesktop","macos","weba","webk","web","unigram"].includes(tg.platform);
+let stay=false;try{stay=localStorage.getItem("bk_stay")==="1"}catch(e){}
+async function openBrowser(){
+  try{const {url}=await api("/api/link");tg.openLink(url);return true}catch(e){return false}
+}
+function desktopScreen(){
+  view.innerHTML=`<div class="center"><div class="card"><div class="brand" style="justify-content:center;margin-bottom:10px">${LOGO}Bakibot</div>
+    <h3>Opening in your browser…</h3><p class="sub" style="margin-top:6px">On a computer, the full dashboard opens in your browser. If nothing opened, tap the button.</p>
+    <button class="btn" id="ob" style="margin-top:14px;width:100%;justify-content:center">Open in browser</button>
+    <button class="link" id="st" style="margin-top:10px;width:100%;justify-content:center">Use it here instead</button></div></div>`;
+  document.getElementById("nav").innerHTML="";document.getElementById("side").innerHTML="";
+  document.getElementById("ob").onclick=async()=>{if(await openBrowser())setTimeout(()=>{try{tg.close()}catch(e){}},500)};
+  document.getElementById("st").onclick=()=>{try{localStorage.setItem("bk_stay","1")}catch(e){}stay=true;render()};
+}
+if(DESKTOP&&!stay){desktopScreen();openBrowser()}else render();
 }
 </script>
 </body>
