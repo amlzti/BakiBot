@@ -1426,20 +1426,27 @@ async def send_checkin(bot, tg_id: int, at: str, force: bool = False, app: Appli
         rows = db.txns_on(c, tg_id, db.today())
         if at in ("lunch", "dinner"):
             at = user["lunch_time"] if at == "lunch" else user["dinner_time"]
-        since_hour = max(0, int(at.split(":")[0]) - 3)  # a meal logged in the last ~3 hours counts
-        if not force and any(r["category"] == MAKAN and datetime.fromisoformat(r["ts"]).hour >= since_hour
-                             for r in rows):
-            return  # already logged a meal, no need to ask
+        since_hour = max(0, int(at.split(":")[0]) - 3)  # a meal logged in the last ~3 hours
+        recent = [r for r in rows if r["category"] == MAKAN
+                  and datetime.fromisoformat(r["ts"]).hour >= since_hour]
         amounts = habit_amounts(c, tg_id)
-        db.log_event(c, tg_id, "checkin_sent", at=at)
+        db.log_event(c, tg_id, "checkin_sent", at=at, recent=len(recent))
     label = db.reminder_labels(user).get(at)
-    question = f"🍛 {label}: dah makan? Berapa?" if label else f"🍛 Dah makan {meal_word(at)}? Berapa?"
+    name = label or f"Reminder {meal_word(at)}"
+    if recent and not force:
+        # The user set this reminder, so it always arrives; it just doesn't ask twice for one meal.
+        last = recent[-1]
+        question = (f"🍛 {esc(name)}: tadi dah rekod makan {rm(last['amount'])} pukul "
+                    f"{datetime.fromisoformat(last['ts']).strftime('%H:%M')} 👍\nAda makan lagi lepas tu?")
+    else:
+        question = f"🍛 {esc(label)}: dah makan? Berapa?" if label else f"🍛 Dah makan {meal_word(at)}? Berapa?"
     kb = Kb([
         [Btn(money_label(a), callback_data=f"chk:{num(a)}") for a in amounts],
-        [Btn("Belum / tak makan", callback_data="chk:skip"), Btn("Lain jumlah", callback_data="chk:other")],
+        [Btn("Tak, itu je 👍" if recent and not force else "Belum / tak makan", callback_data="chk:skip"),
+         Btn("Lain jumlah", callback_data="chk:other")],
     ])
     try:
-        await bot.send_message(user["chat_id"], question, reply_markup=kb)
+        await bot.send_message(user["chat_id"], question, parse_mode=HTML, reply_markup=kb)
     except Forbidden:
         pause_user(app, tg_id)
 
@@ -1453,7 +1460,7 @@ async def on_checkin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     with db.connect() as c:
         db.log_event(c, tg_id, "checkin_answer", choice=choice)
     if choice == "skip":
-        await q.message.reply_text("Okay! Nanti log bila dah makan ya 👍")
+        await q.message.reply_text("Okay 👍 Kalau makan nanti, taip je jumlah (cth: 8).")
         return
     if choice == "other":
         context.user_data["await"] = {"kind": "checkin", "source": "checkin", "category": MAKAN}

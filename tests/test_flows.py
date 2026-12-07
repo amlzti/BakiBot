@@ -176,6 +176,12 @@ async def scenario(h: Harness, h2: Harness) -> None:
     r = await h.tap("Lain jumlah")
     r = await h.type("6.50")
     assert "RM6.50" in r
+    h.note("Reminder seterusnya tetap sampai walaupun dah rekod makan (tak senyap)")
+    soon = (db.now() + timedelta(minutes=30)).strftime("%H:%M") if db.now().hour < 23 else "23:30"
+    r = await h.call(bot.send_checkin(h.app.bot, 1, soon))
+    assert "tadi dah rekod makan RM6.50" in r and "Ada makan lagi" in r, r
+    r = await h.tap("Tak, itu je")
+    assert "Okay" in r
     r = await h.call(bot.send_recap(h.app.bot, 1))
     assert "Ringkasan hari ni" in r
     await h.tap("Ada belanja lupa")
