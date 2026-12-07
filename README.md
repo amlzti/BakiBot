@@ -1,4 +1,4 @@
-# 🍛 BakiBot
+# BakiBot
 
 ### Feel your money again, one QR payment at a time.
 
