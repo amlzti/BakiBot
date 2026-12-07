@@ -189,7 +189,7 @@ const I={
  home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
  spend:'<path d="M5 20V12M10 20V5M15 20v-9M20 20v-5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
  hist:'<rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 8h6M9 12h6M9 16h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
- pig:'<path d="M19 10.5c-.4-3-3.3-5-7-5-4 0-7 2.5-7 5.8 0 1.8.9 3.3 2.4 4.3L8 19h2.6l.4-1.6c.6.1 1.3.2 2 .2l.4 1.4H16l.6-2.2c1-.6 1.8-1.4 2.2-2.4H21v-3.9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="15.5" cy="10" r="1" fill="currentColor"/><path d="M10 5.8c.3-1.3 1.4-2.3 2.8-2.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/>',
+ tabung:'<path d="M5.5 5h11.5M3 8a2.5 2.5 0 0 1 2.5-2.5M3 8v10a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2H3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M20 11.5h-3.5a2 2 0 0 0 0 4H20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="16.6" cy="13.5" r="1" fill="currentColor"/>',
  geng:'<circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.8c1.8.7 3 2.5 3 5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
  gear:'<circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8l2 2.2 3-.3.8 2.9 2.6 1.6-1.1 2.8 1.1 2.8-2.6 1.6-.8 2.9-3-.3-2 2.2-2-2.2-3 .3-.8-2.9L3.6 15l1.1-2.8L3.6 9.4l2.6-1.6.8-2.9 3 .3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
  back:'<path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -239,7 +239,7 @@ function gate(kind){
 function toast(t){const d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2200)}
 
 /* ---------- layout pieces ---------- */
-const TABS=[["home","Home","home"],["spending","Spending","spend"],["history","History","hist"],["tabung","Tabung","pig"],["geng","Geng","geng"]];
+const TABS=[["home","Home","home"],["spending","Spending","spend"],["history","History","hist"],["tabung","Tabung","tabung"],["geng","Geng","geng"]];
 function navs(route){
   const links=TABS.map(([r,l,i])=>`<a href="#${r}" class="${r===route?"on":""}">${ic(i)}<span>${l}</span></a>`).join("");
   document.getElementById("nav").innerHTML=links;
@@ -281,7 +281,7 @@ async function pageHome(){
       <a class="link" href="#spending/month">View month plan ${ic("arrow",16)}</a>
     </section>
     <div class="duo wide">
-      <section class="card"><div class="row-i"><span class="tile">${ic("pig")}</span><h3>Tabung</h3></div><div class="amt">${rm(s.tabung)}</div><a class="link" href="#tabung">View savings ${ic("arrow",16)}</a></section>
+      <section class="card"><div class="row-i"><span class="tile">${ic("tabung")}</span><h3>Tabung</h3></div><div class="amt">${rm(s.tabung)}</div><a class="link" href="#tabung">View savings ${ic("arrow",16)}</a></section>
       <section class="card"><div class="row-i"><span class="tile">${ic("spark")}</span><h3>Streak</h3></div><div class="amt">${d.streak} day${d.streak===1?"":"s"}</div><div class="cap">Within your daily meal limit</div></section>
     </div>
     <section class="card wide"><h3>Today</h3><div class="list">${today.length?today.map(txnRow).join(""):`<div class="empty">Nothing logged today. Type it in Telegram or tap Add expense.</div>`}</div></section>
@@ -294,7 +294,7 @@ function reviewCard(r,reasons){
   const g=r.goal_target>0?(r.achieved?`🎉 Goal <b>${esc(r.goal_name||"Goal")}</b> reached! (${rm(r.tabung)} / ${rm(r.goal_target)})`
     :`🎯 Goal <b>${esc(r.goal_name||"Goal")}</b>: ${rm(r.tabung)} / ${rm(r.goal_target)} (${Math.round(r.tabung/r.goal_target*100)}%) · not reached`):"";
   const top=`<div class="row-i" style="gap:8px">${ic("spark",18)}<h3>Last month's check-in</h3></div>
-    <div class="sum"><span class="cap">${span(r)}</span><span>🐷 Tabung: <b>${rm(r.tabung)}</b></span>${g?`<span>${g}</span>`:""}</div>`;
+    <div class="sum"><span class="cap">${span(r)}</span><span>💰 Tabung: <b>${rm(r.tabung)}</b></span>${g?`<span>${g}</span>`:""}</div>`;
   if(r.needs==="reason")return top+`<label>Why didn't you reach it this month?</label>
     <div class="chips" id="rvchips">${Object.entries(reasons).map(([k,l])=>`<button type="button" data-act="rv-pick" data-v="${k}" class="${rvPick===k?"on":""}">${esc(l)}</button>`).join("")}</div>
     <div id="rvnote" ${rvPick==="lain"?"":"hidden"}><label for="rvtext">Tell us a bit more</label><textarea id="rvtext" class="field" maxlength="300" placeholder="One sentence is fine"></textarea></div>
@@ -349,7 +349,7 @@ async function pageTabung(){
   return `${innerTop("Tabung")}${head("Tabung","Small savings add up to big things.")}
   <div class="stack two">
     <section class="card">
-      <div class="row-i"><span class="tile">${ic("pig")}</span><div><h3>Tabung</h3><div class="cap">Savings goal</div></div></div>
+      <div class="row-i"><span class="tile">${ic("tabung")}</span><div><h3>Tabung</h3><div class="cap">Savings goal</div></div></div>
       <div class="amt">${rm(d.total)}</div>
       ${has?`<div class="head" style="margin-top:12px;font-size:13px"><b>${esc(g.name||"My goal")}</b><span class="cap">of ${rm(g.target)}</span></div><div class="bar" style="margin-top:4px"><i style="width:${pct}%"></i></div><div class="cap" style="margin:6px 0 14px">${Math.round(pct)}% of your goal</div>`
       :`<p class="cap" style="margin:8px 0 14px">Set a goal so you can see your tabung grow towards it.</p>`}
@@ -375,7 +375,7 @@ function gengMsg(g){
 function gengStats(g){
   const top=g.members.reduce((a,m)=>m.streak>(a?a.streak:0)?m:a,null),out=[];
   if(g.last_week_winner)out.push(["🏆 Last week's winner",esc(g.last_week_winner)]);
-  if(g.saved_week!=null)out.push(["🐷 Group tabung this week",rm(g.saved_week)]);
+  if(g.saved_week!=null)out.push(["💰 Group tabung this week",rm(g.saved_week)]);
   if(top&&out.length<2)out.push(["🔥 Longest streak",`${esc(top.name)} · ${top.streak}`]);
   if(out.length<2)out.push(["✅ On track this week",`${g.members.reduce((a,m)=>a+m.week_under,0)} days`]);
   return out.slice(0,2).map(([k,v])=>`<div class="gstat"><span class="cap">${k}</span><b>${v}</b></div>`).join("");

@@ -104,7 +104,7 @@ We tested BakiBot with a small group of users. Because of limited time before th
 
 ## Commands
 
-You don't need to type these. Tap **📊 Baki**, **🐷 Tabung** or **☰ Menu** under the chat and every feature is a button. Typing still works:
+You don't need to type these. Tap **📊 Baki**, **💰 Tabung** or **☰ Menu** under the chat and every feature is a button. Typing still works:
 
 | Command | What it does |
 |---|---|

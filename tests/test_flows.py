@@ -72,7 +72,7 @@ async def scenario(h: Harness, h2: Harness) -> None:
     r = await h.type("3")
     assert "Plan siap! Makan RM3.00/hari" in r and "dashboard" not in r  # one short message, no wall of text
     assert len(r.splitlines()) <= 6
-    assert h.tg.reply_kb == [["🍛 Makan", "⛽ Minyak", "📦 Lain"], ["📊 Baki", "🐷 Tabung", "☰ Menu"]]
+    assert h.tg.reply_kb == [["🍛 Makan", "⛽ Minyak", "📦 Lain"], ["📊 Baki", "💰 Tabung", "☰ Menu"]]
 
     section(h, "2. Log belanja dengan butang 🍛 Makan / ⛽ Minyak / 📦 Lain")
     r = await h.type("🍛 Makan")
@@ -103,10 +103,10 @@ async def scenario(h: Harness, h2: Harness) -> None:
     r = await h.type("abc")
     assert "Tak faham" in r
 
-    section(h, "4. Butang bawah chat: 📊 Baki, 🐷 Tabung")
+    section(h, "4. Butang bawah chat: 📊 Baki, 💰 Tabung")
     r = await h.type("📊 Baki")
     assert "Baki makan hari ni" in r or "Makan hari ni" in r
-    r = await h.type("🐷 Tabung")
+    r = await h.type("💰 Tabung")
     assert "Tabung" in r
 
     section(h, "5. ☰ Menu: Belanja hari ni, Padam rekod terakhir")
@@ -314,6 +314,29 @@ def test_stale_and_bad_buttons_always_get_an_answer(tmp_path, monkeypatch):
             for data in ("tx:amt:makan:abc", "chk:nan", "tb:-50", "aim:0", "cat:1:zzz", "inc:zzz", "zz", "rv:1"):
                 await h.press(data)
                 assert h.tg.toasts[-1].startswith("Butang ni dah tak aktif"), data
+        finally:
+            await h.close()
+        assert not h.errors, h.errors
+
+    run(main())
+
+
+def test_old_tabung_button_still_works(tmp_path, monkeypatch):
+    """Keyboards sent before the icon change still say the old text: it must still open Tabung."""
+    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "old.db"))
+
+    async def main():
+        h = await Harness.create(bot.build_app, user_id=9, first_name="Lama")
+        try:
+            with db.connect() as c:
+                db.save_user(c, 9, chat_id=9, name="Lama", income=900, payday_day=25, commitments=0,
+                             saving_aim=0, fuel_weekly=0, daily_aim=20, floor=10, lunch_time="13:30",
+                             dinner_time="20:00", recap_time="22:00", first_day=db.today().isoformat(),
+                             last_closed=None)
+            r = await h.type("\U0001F437 Tabung")
+            assert "Tabung" in r and "Tak faham" not in r
+            assert h.tg.reply_kb[1][1] == "💰 Tabung"  # and the keyboard is swapped for the new one
+            assert all("\U0001F437" not in t for _, t in h.tg.log if _ == "bot")
         finally:
             await h.close()
         assert not h.errors, h.errors

@@ -526,7 +526,8 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
 # The buttons that always sit under the message box: logging on top, the rest below.
 LOG_BUTTONS = {"🍛 Makan": MAKAN, "⛽ Minyak": MINYAK, "📦 Lain": LAIN}
-MENU_BUTTONS = {"📊 Baki": "baki", "🐷 Tabung": "tabung", "☰ Menu": "menu"}
+MENU_BUTTONS = {"📊 Baki": "baki", "💰 Tabung": "tabung", "☰ Menu": "menu"}
+OLD_BUTTONS = {"\U0001F437 Tabung": "tabung"}  # keyboards sent before the icon changed (pig face)
 LOG_KB = ReplyKeyboardMarkup([[KeyboardButton(t) for t in LOG_BUTTONS],
                               [KeyboardButton(t) for t in MENU_BUTTONS]], resize_keyboard=True,
                              is_persistent=True, input_field_placeholder="Tekan butang kat bawah 👇")
@@ -560,7 +561,7 @@ def usage_text(user) -> str:
 def menu_kb() -> Kb:
     rows = [
         [Btn("📊 Baki hari ni", callback_data="mn:baki"), Btn("📋 Belanja hari ni", callback_data="mn:hari")],
-        [Btn("↩️ Padam rekod terakhir", callback_data="mn:undo"), Btn("🐷 Tabung", callback_data="mn:tabung")],
+        [Btn("↩️ Padam rekod terakhir", callback_data="mn:undo"), Btn("💰 Tabung", callback_data="mn:tabung")],
         [Btn("💰 Ada duit masuk", callback_data="mn:duitmasuk"), Btn("📝 Ubah plan", callback_data="mn:plan")],
         [Btn("👥 Geng Jimat", callback_data="mn:geng"), Btn("🧪 Cuba demo", callback_data="mn:demo")],
     ]
@@ -571,7 +572,7 @@ def menu_kb() -> Kb:
 
 
 def help_text() -> str:
-    return ("<b>BakiBot</b> 🐷\n" + HOW_TO_LOG +
+    return ("<b>BakiBot</b> 💰\n" + HOW_TO_LOG +
             "\n\n<b>☰ Menu</b>: tekan apa you nak 👇")
 
 
@@ -598,7 +599,7 @@ def baki_lines(snap: budget.Snapshot) -> list[str]:
             lines.append(f"Baki minyak minggu ni: <b>{rm(snap.fuel_baki)}</b>")
         else:
             lines.append(f"Minyak minggu ni: <b>terlebih {rm(-snap.fuel_baki)}</b>")
-    lines.append(f"🐷 Tabung: <b>{rm(snap.tabung)}</b>")
+    lines.append(f"💰 Tabung: <b>{rm(snap.tabung)}</b>")
     return lines
 
 
@@ -612,7 +613,7 @@ def warning_lines(snap: budget.Snapshot, floor: float) -> tuple[list[str], Kb | 
         if snap.tomorrow_budget < min(floor, snap.daily_aim / 2):
             lines.append(f"🚨 Itu bawah minimum you ({rm(min(floor, snap.daily_aim / 2))}/hari).")
             if snap.tabung > 0:
-                kb = Kb([[Btn(f"🐷 Guna tabung {rm(snap.tabung)}", callback_data=f"tb:{snap.tabung:.2f}")]])
+                kb = Kb([[Btn(f"💰 Guna tabung {rm(snap.tabung)}", callback_data=f"tb:{snap.tabung:.2f}")]])
             else:
                 lines.append("Tips: masak sendiri atau bawa bekal beberapa hari 🍱")
     elif snap.today_budget > 0 and 0 <= snap.baki_today < 0.2 * snap.today_budget:
@@ -699,9 +700,12 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         context.user_data.pop("await", None)
         await send_amount_picker(update.message, tg_id, LOG_BUTTONS[update.message.text])
         return
-    if update.message.text in MENU_BUTTONS:
+    action = MENU_BUTTONS.get(update.message.text) or OLD_BUTTONS.get(update.message.text)
+    if action:
         context.user_data.pop("await", None)
-        await MENU_ACTIONS[MENU_BUTTONS[update.message.text]](update, context)
+        if update.message.text in OLD_BUTTONS:  # swap in the new keyboard
+            await update.message.reply_text("Butang dah dikemas kini 👇", reply_markup=LOG_KB)
+        await MENU_ACTIONS[action](update, context)
         return
     pending = context.user_data.get("await")
     if pending:
@@ -939,7 +943,7 @@ async def cmd_tabung(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         snap = service.snapshot(c, user)
         saved_cycle = sum(a for d, a in db.saved_by_day(c, tg_id).items() if d >= snap.cycle_start)
     await update.effective_message.reply_text(
-        f"🐷 Tabung: <b>{rm(snap.tabung)}</b>\n"
+        f"💰 Tabung: <b>{rm(snap.tabung)}</b>\n"
         f"Simpan dari bajet makan bulan ni: {rm(saved_cycle)}\n\n"
         "Tabung bertambah bila belanja makan bawah bajet hari tu. "
         "Duit sebenar kekal dalam akaun you, ini cuma kiraan.", parse_mode=HTML)
@@ -1046,7 +1050,7 @@ DASHBOARD_FEATURES = (
     "• 🏠 Baki hari ni & berapa hari lagi sampai duit masuk\n"
     "• 📈 Graf belanja: makan, minyak, lain, ikut hari & minggu\n"
     "• 📜 Sejarah semua belanja (boleh edit / padam)\n"
-    "• 🐷 Tabung & 👥 Geng Jimat\n"
+    "• 💰 Tabung & 👥 Geng Jimat\n"
     "• ⏰ Setting: tukar bajet makan, minyak & masa peringatan"
 )
 
@@ -1143,7 +1147,7 @@ def geng_text(circles: list[dict]) -> str:
         if g["last_week_winner"]:
             lines.append(f"🏆 Juara minggu lepas: <b>{esc(g['last_week_winner'])}</b>")
         if g["saved_week"] is not None:
-            lines.append(f"🐷 Tabung geng minggu ni: <b>{rm(g['saved_week'])}</b>")
+            lines.append(f"💰 Tabung geng minggu ni: <b>{rm(g['saved_week'])}</b>")
         lines.append("")
         for m in g["members"]:
             medal = MEDALS.get(m["rank"], "▫️")
@@ -1302,7 +1306,7 @@ async def run_demo(message, context: ContextTypes.DEFAULT_TYPE, tg) -> None:
         user = db.get_user(c, tg.id)
     context.user_data.clear()
     schedule_user(context.application, user)
-    await message.reply_text("🐷", reply_markup=LOG_KB)  # puts the Makan/Minyak/Lain buttons under the box
+    await message.reply_text("👇 Butang belanja dah ada kat bawah.", reply_markup=LOG_KB)  # puts the buttons under the box
     text = DEMO_TEXT
     if config.WEB_URL:
         text += ("\n\n📊 <b>Jangan lupa dashboard!</b> Tekan Buka dashboard kat bawah untuk tengok graf, "
@@ -1378,8 +1382,8 @@ async def on_tabung_withdraw(update: Update, context: ContextTypes.DEFAULT_TYPE)
         snap = service.snapshot(c, user)
     await q.edit_message_reply_markup(None)
     await q.message.reply_text(
-        f"🐷 {rm(moved)} dari tabung masuk bajet makan.\n"
-        f"Bajet esok: <b>{rm(snap.tomorrow_budget)}/hari</b>\n🐷 Tabung: {rm(snap.tabung)}",
+        f"💰 {rm(moved)} dari tabung masuk bajet makan.\n"
+        f"Bajet esok: <b>{rm(snap.tomorrow_budget)}/hari</b>\n💰 Tabung: {rm(snap.tabung)}",
         parse_mode=HTML)
 
 
@@ -1462,7 +1466,7 @@ async def send_recap(bot, tg_id: int, app: Application | None = None) -> None:
         db.log_event(c, tg_id, "recap_sent")
     body = txn_list(rows) if rows else "Belum ada belanja direkod hari ni."
     status = (f"Makan {rm(snap.spent_today)} / {rm(snap.today_budget)} ✅"
-              f"\n🐷 +{rm(snap.baki_today)} akan masuk tabung malam ni" if snap.baki_today >= 0 else
+              f"\n💰 +{rm(snap.baki_today)} akan masuk tabung malam ni" if snap.baki_today >= 0 else
               f"Makan {rm(snap.spent_today)} / {rm(snap.today_budget)}: terlebih {rm(snap.over_today)}")
     kb = Kb([
         [Btn("✅ Semua betul", callback_data="rc:ok")],
@@ -1604,7 +1608,7 @@ async def on_allocate(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await q.message.reply_text(
         f"✅ {rm(to_makan)} ke bajet makan, {rm(to_tabung)} ke tabung.\n"
         f"Bajet makan hari ni: <b>{rm(snap.today_budget)}</b> (sebelum ni {rm(info['before'])})\n"
-        f"🐷 Tabung: <b>{rm(snap.tabung)}</b>", parse_mode=HTML)
+        f"💰 Tabung: <b>{rm(snap.tabung)}</b>", parse_mode=HTML)
 
 
 # Button safety -----------------------------------------------------------------------------------
@@ -1764,7 +1768,7 @@ def schedule_user(app: Application, user) -> None:
 def review_text(review) -> str:
     start, end = (datetime.fromisoformat(review[k]).date() for k in ("cycle_start", "cycle_end"))
     lines = [f"📅 <b>Bulan lepas dah tamat</b> ({fmt_day(start)} – {fmt_day(end)})",
-             f"🐷 Tabung: <b>{rm(review['tabung'])}</b>"]
+             f"💰 Tabung: <b>{rm(review['tabung'])}</b>"]
     target = review["goal_target"]
     name = esc(review["goal_name"]) or "Goal"
     if review["achieved"] == 1:
@@ -1788,7 +1792,7 @@ def review_prompt(review, short: bool = False) -> tuple[str, Kb | None]:
                 "bulan depan 🙏", Kb(rows))
     if need == "carry":
         if review["achieved"] == 1:
-            rows = [[Btn("🐷 Simpan terus, bawa ke depan", callback_data=f"rv:{rid}:c:1")],
+            rows = [[Btn("💰 Simpan terus, bawa ke depan", callback_data=f"rv:{rid}:c:1")],
                     [Btn("🛍 Dah guna untuk goal (RM0)", callback_data=f"rv:{rid}:c:0")]]
             ask = "\n\nTabung ni nak buat apa?"
         else:
