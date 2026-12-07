@@ -504,13 +504,11 @@ async def _finish_onboarding(update: Update, context: ContextTypes.DEFAULT_TYPE,
     schedule_user(context.application, user)
     days = p.get("days", 30)
     saved_extra = max(0.0, p.get("food_left", p.get("suggested", aim) * days) - aim * days)
-    extra = (f"\n💡 Bawah cadangan, jadi lebih kurang <b>{rm(saved_extra)}</b> extra boleh masuk tabung "
-             f"sebelum duit masuk." if saved_extra >= 1 else "")
+    extra = f"\n💡 ±{rm(saved_extra)} extra boleh masuk tabung." if saved_extra >= 1 else ""
     await update.effective_message.reply_text(
-        f"✅ Siap! Bajet makan <b>{rm(aim)}/hari</b>, minyak <b>{rm(p['fuel_weekly'])}/minggu</b>.{extra}\n\n"
-        + usage_text(user), parse_mode=HTML, reply_markup=LOG_KB)
-    if existing is None:
-        await send_dashboard_intro(update.effective_message, tg.id)
+        f"✅ <b>Plan siap!</b> Makan <b>{rm(aim)}/hari</b> · Minyak <b>{rm(p['fuel_weekly'])}/minggu</b>{extra}\n\n"
+        "Lepas bayar, tekan 🍛 / ⛽ / 📦 kat bawah 👇\n" + short_reminder_line(user),
+        parse_mode=HTML, reply_markup=LOG_KB)
     context.user_data.pop("plan", None)
     return ConversationHandler.END
 
@@ -545,6 +543,14 @@ def reminder_line(user) -> str:
     if not parts:
         return "Esok saya akan tanya waktu makan & hantar ringkasan malam."
     return "Hari ni saya akan " + ", lepas tu ".join(parts) + "."
+
+
+def short_reminder_line(user) -> str:
+    now = db.now().strftime("%H:%M")
+    later = [f"{t} makan {meal_word(t)}" for t in db.meal_reminders(user) if t > now]
+    if user["recap_time"] > now:
+        later.append(f"{user['recap_time']} ringkasan")
+    return f"⏰ Peringatan hari ni: {', '.join(later)}" if later else "⏰ Esok saya ingatkan waktu makan."
 
 
 def usage_text(user) -> str:
@@ -637,6 +643,16 @@ async def record_and_reply(update: Update, context: ContextTypes.DEFAULT_TYPE, a
     rows = category_kb(txn_id, category)
     if warn_kb:
         rows += warn_kb.inline_keyboard
+    if config.WEB_URL and not user["is_demo"]:
+        with db.connect() as c:
+            first = c.execute("SELECT 1 FROM events WHERE tg_id=? AND type='dashboard_intro'",
+                              (tg_id,)).fetchone() is None
+            if first:  # told once, on their first record, when there's something to see
+                db.log_event(c, tg_id, "dashboard_intro")
+        if first:
+            lines += ["", "📊 <b>Tahu tak?</b> Rekod ni pun masuk dashboard you: graf, sejarah & tabung "
+                          "dalam satu skrin. Buka bila-bila dengan butang <b>Dashboard</b> atau /web."]
+            rows = [*rows, [Btn("📊 Buka dashboard", web_app=WebAppInfo(url=config.WEB_URL))]]
     await update.effective_message.reply_text("\n".join(lines), parse_mode=HTML, reply_markup=Kb(rows))
 
 
@@ -1033,21 +1049,6 @@ DASHBOARD_FEATURES = (
     "• 🐷 Tabung & 👥 Geng Jimat\n"
     "• ⏰ Setting: tukar bajet makan, minyak & masa peringatan"
 )
-
-
-async def send_dashboard_intro(message, tg_id: int) -> None:
-    """Right after the first plan, so they know the full view exists. Telegram is for quick logging."""
-    if not config.WEB_URL:
-        return
-    from .web import LINK_DAYS
-    await message.reply_text(
-        "📊 <b>Satu lagi: you ada dashboard sendiri!</b>\n\n"
-        "Telegram untuk rekod cepat. Dashboard untuk tengok gambaran penuh:\n"
-        f"{DASHBOARD_FEATURES}\n\n"
-        "Buka bila-bila: butang <b>Dashboard</b> tepi kotak taip, <b>☰ Menu</b>, atau taip /web.\n"
-        f"<i>Link browser tu peribadi, jangan kongsi ya. Ia kekal aktif selagi you guna BakiBot; "
-        f"tamat kalau tak guna langsung {LINK_DAYS} hari.</i>",
-        parse_mode=HTML, reply_markup=dashboard_kb(tg_id))
 
 
 async def cmd_web(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

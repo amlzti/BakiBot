@@ -256,30 +256,12 @@ Nak guna berapa sehari? Pilih atau taip sendiri (tak boleh lebih dari cadangan).
 **User:** ⌨️ 3
 
 ```
-✅ Siap! Bajet makan RM3.00/hari, minyak RM10.00/minggu.
-💡 Bawah cadangan, jadi lebih kurang RM105.00 extra boleh masuk tabung sebelum duit masuk.
+✅ Plan siap! Makan RM3.00/hari · Minyak RM10.00/minggu
+💡 ±RM105.00 extra boleh masuk tabung.
 
-Lepas bayar, tekan 🍛 Makan, ⛽ Minyak atau 📦 Lain kat bawah, pilih jumlah. Siap! 👇
-
-Hari ni saya akan tanya makan malam (20:00), lepas tu hantar ringkasan pukul 22:00.
-Feature lain semua dalam ☰ Menu kat bawah.
+Lepas bayar, tekan 🍛 / ⛽ / 📦 kat bawah 👇
+⏰ Peringatan hari ni: 20:00 makan malam, 22:00 ringkasan
 (butang bawah chat: 🍛 Makan ⛽ Minyak 📦 Lain | 📊 Baki 🐷 Tabung ☰ Menu)
-```
-
-```
-📊 Satu lagi: you ada dashboard sendiri!
-
-Telegram untuk rekod cepat. Dashboard untuk tengok gambaran penuh:
-• 🏠 Baki hari ni & berapa hari lagi sampai duit masuk
-• 📈 Graf belanja: makan, minyak, lain, ikut hari & minggu
-• 📜 Sejarah semua belanja (boleh edit / padam)
-• 🐷 Tabung & 👥 Geng Jimat
-• ⏰ Setting: tukar bajet makan, minyak & masa peringatan
-
-Buka bila-bila: butang Dashboard tepi kotak taip, ☰ Menu, atau taip /web.
-Link browser tu peribadi, jangan kongsi ya. Ia kekal aktif selagi you guna BakiBot; tamat kalau tak guna langsung 30 hari.
-[📊 Buka dashboard]
-[🌐 Buka di browser / laptop]
 ```
 
 
@@ -309,8 +291,11 @@ Baki minyak minggu ni: RM10.00
 🐷 Tabung: RM0.00
 
 ⚠️ Terlebih sikit hari ni. Jangan risau 🙏 Esok bajet jadi RM2.86/hari supaya cukup sampai 22 Dec.
+
+📊 Tahu tak? Rekod ni pun masuk dashboard you: graf, sejarah & tabung dalam satu skrin. Buka bila-bila dengan butang Dashboard atau /web.
 [Tukar ⛽ Minyak]  [Tukar 📦 Lain]
 [➕ Tambah lagi]  [↩️ Undo]
+[📊 Buka dashboard]
 ```
 
 **User:** 👆 [Tukar ⛽ Minyak]
@@ -497,10 +482,10 @@ Tabung bertambah bila belanja makan bawah bajet hari tu. Duit sebenar kekal dala
 
 ```
 Hari ni
-⛽ 17:12 Minyak: RM5.00
-⛽ 17:12 Minyak: RM10.00
-🍛 17:12 nasi lemak: RM12.00
-⛽ 17:12 Minyak: RM20.00
+⛽ 17:20 Minyak: RM5.00
+⛽ 17:20 Minyak: RM10.00
+🍛 17:20 nasi lemak: RM12.00
+⛽ 17:20 Minyak: RM20.00
 ```
 
 **User:** 👆 [↩️ Padam rekod terakhir]
@@ -653,8 +638,8 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit.
 ```
 🎉 Geng Kolej siap!
 
-Kongsi kod ni dengan kawan: X9JJGZ
-Dorang taip /geng X9JJGZ dalam bot, atau masuk kod kat website.
+Kongsi kod ni dengan kawan: 5EH9GD
+Dorang taip /geng 5EH9GD dalam bot, atau masuk kod kat website.
 ```
 
 **User:** ⌨️ /geng
@@ -662,7 +647,7 @@ Dorang taip /geng X9JJGZ dalam bot, atau masuk kod kat website.
 ```
 👥 Geng Jimat
 
-Geng Kolej · kod X9JJGZ
+Geng Kolej · kod 5EH9GD
 🟩⬜ 1/2 on track hari ni
 
 ▫️ Kawan ✅
@@ -683,7 +668,7 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit you.
 ✏️ (mesej dikemas kini)
 👥 Geng Jimat
 
-Geng Kolej · kod X9JJGZ
+Geng Kolej · kod 5EH9GD
 🟩⬜ 1/2 on track hari ni
 
 ▫️ Kawan ✅ · 👏1
@@ -705,7 +690,7 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit you.
 ```
 👥 Geng Jimat
 
-Geng Kolej · kod X9JJGZ
+Geng Kolej · kod 5EH9GD
 🟩⬜ 1/2 on track hari ni
 
 ▫️ Kawan ✅ · 👏1
@@ -823,10 +808,10 @@ Minyak minggu ni: terlebih RM5.00
 
 ```
 📊 Ringkasan hari ni
-⛽ 17:12 Minyak: RM5.00
-⛽ 17:12 Minyak: RM10.00
-🍛 17:12 nasi lemak: RM12.00
-🍛 17:12 Makan: RM6.50
+⛽ 17:20 Minyak: RM5.00
+⛽ 17:20 Minyak: RM10.00
+🍛 17:20 nasi lemak: RM12.00
+🍛 17:20 Makan: RM6.50
 
 Makan RM18.50 / RM6.33: terlebih RM12.17
 
@@ -899,11 +884,11 @@ Minyak minggu ni: terlebih RM5.00
 
 ```
 Hari ni
-⛽ 17:12 Minyak: RM5.00
-⛽ 17:12 Minyak: RM10.00
-🍛 17:12 nasi lemak: RM12.00
-🍛 17:12 Makan: RM6.50
-🍛 17:12 Makan: RM5.00
+⛽ 17:20 Minyak: RM5.00
+⛽ 17:20 Minyak: RM10.00
+🍛 17:20 nasi lemak: RM12.00
+🍛 17:20 Makan: RM6.50
+🍛 17:20 Makan: RM5.00
 ```
 
 **User:** ⌨️ /tabung

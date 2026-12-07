@@ -70,8 +70,8 @@ async def scenario(h: Harness, h2: Harness) -> None:
     r = await h.tap("Guna cadangan")  # food first: saving cut just enough for RM10 a day
     assert "Simpanan: RM20.27" in r and "cadangan RM10.00/hari" in r and "tak cukup" not in r
     r = await h.type("3")
-    assert "Siap! Bajet makan RM3.00/hari" in h.tg.log[-2][1]
-    assert "you ada dashboard sendiri" in r and "[📊 Buka dashboard]" in r  # told about the website
+    assert "Plan siap! Makan RM3.00/hari" in r and "dashboard" not in r  # one short message, no wall of text
+    assert len(r.splitlines()) <= 6
     assert h.tg.reply_kb == [["🍛 Makan", "⛽ Minyak", "📦 Lain"], ["📊 Baki", "🐷 Tabung", "☰ Menu"]]
 
     section(h, "2. Log belanja dengan butang 🍛 Makan / ⛽ Minyak / 📦 Lain")
@@ -79,6 +79,7 @@ async def scenario(h: Harness, h2: Harness) -> None:
     assert "berapa?" in r
     r = await h.tap("RM5")
     assert "✅ RM5.00" in r and "terlebih RM2.00" in r
+    assert "Tahu tak?" in r and "[📊 Buka dashboard]" in r  # the website, on their first record
     r = await h.tap("Tukar ⛽ Minyak")
     assert "⛽ Minyak" in r
     r = await h.tap("Tambah lagi")
@@ -88,6 +89,7 @@ async def scenario(h: Harness, h2: Harness) -> None:
     assert "taip jumlah" in r
     r = await h.type("15")
     assert "✅ RM15.00" in r and "📦 Lain" in r
+    assert "Tahu tak?" not in r  # only once
     r = await h.tap("Undo")
     assert "dipadam" in r
     r = await h.type("⛽ Minyak")
