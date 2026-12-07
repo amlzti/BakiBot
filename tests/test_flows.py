@@ -260,3 +260,23 @@ def test_start_can_go_straight_to_demo(tmp_path, monkeypatch):
         assert not h.errors, h.errors
 
     run(main())
+
+
+def test_stale_and_bad_buttons_always_get_an_answer(tmp_path, monkeypatch):
+    """Old buttons after /padam, and button data the bot never made, must not crash or stay silent."""
+    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "stale.db"))
+
+    async def main():
+        h = await Harness.create(bot.build_app, user_id=8, first_name="Lama")
+        try:
+            for data in ("chk:5", "rc:ok", "tb:5", "fg:5:makan", "tx:amt:makan:5", "cat:1:minyak"):
+                await h.press(data)
+                assert h.tg.toasts[-1] == "Taip /start dulu untuk set plan 🙂", data
+            for data in ("tx:amt:makan:abc", "chk:nan", "tb:-50", "aim:0", "cat:1:zzz", "inc:zzz", "zz", "rv:1"):
+                await h.press(data)
+                assert h.tg.toasts[-1].startswith("Butang ni dah tak aktif"), data
+        finally:
+            await h.close()
+        assert not h.errors, h.errors
+
+    run(main())

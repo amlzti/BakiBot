@@ -116,7 +116,7 @@ class FakeTelegram:
         raise AssertionError(f"No button {label!r} on screen")
 
     def last_bot(self) -> str:
-        return next(t for who, t in reversed(self.log) if who == "bot")
+        return next((t for who, t in reversed(self.log) if who == "bot"), "")
 
 
 class Harness:
@@ -160,6 +160,17 @@ class Harness:
         await self._send({"update_id": next(self.tg.ids), "callback_query": {
             "id": str(next(self.tg.ids)), "from": self.tg.user, "chat_instance": "x",
             "data": button["callback_data"], "message": dict(msg)}})
+        return self.tg.last_bot()
+
+    async def press(self, data: str, message: dict | None = None) -> str:
+        """Send any button data, even one no button on screen has (stale or forged taps)."""
+        msg = message or (self.tg.messages[max(self.tg.messages)] if self.tg.messages else
+                          {"message_id": 1, "date": int(_time.time()), "chat": self.tg.chat,
+                           "from": BOT_USER, "text": ""})
+        self.tg.log.append(("user", f"👆 (data) {data}"))
+        await self._send({"update_id": next(self.tg.ids), "callback_query": {
+            "id": str(next(self.tg.ids)), "from": self.tg.user, "chat_instance": "x",
+            "data": data, "message": dict(msg)}})
         return self.tg.last_bot()
 
     async def call(self, coro) -> str:

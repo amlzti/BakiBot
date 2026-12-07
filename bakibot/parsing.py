@@ -22,9 +22,11 @@ FUEL_KEYWORDS = (
     "setel", "esso", "mesra",
 )
 
-_AMOUNT = r"(\d{1,6}(?:[.,]\d{1,2})?)"
+# "1,500" and "1,500.50" use commas for thousands; "12,50" is a decimal comma. The amount must end
+# at a space or the end, so "1,500" is never read as 1.50 with a note of "0".
+_AMOUNT = r"(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d{1,6}(?:[.,]\d{1,2})?)(?![\w.,])"
 _LOG_RE = re.compile(
-    rf"^\s*(?:(?P<word>[a-z\-]+)\s+)?(?:rm\s*)?{_AMOUNT}\s*(?P<note>.*)$", re.I
+    rf"^\s*(?:(?P<word>(?!rm\b)[a-z\-]+)\s+)?(?:rm\s*)?{_AMOUNT}\s*(?P<note>.*)$", re.I | re.S
 )
 
 
@@ -36,6 +38,8 @@ class LogEntry:
 
 
 def _to_amount(text: str) -> float:
+    if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?", text):
+        return round(float(text.replace(",", "")), 2)
     return round(float(text.replace(",", ".")), 2)
 
 

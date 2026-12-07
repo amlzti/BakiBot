@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 import json
 import logging
+import re
 import warnings
 from collections import Counter
 from datetime import datetime, time, timedelta
@@ -13,7 +14,7 @@ from telegram import InlineKeyboardMarkup as Kb
 from telegram import ForceReply, KeyboardButton, MenuButtonWebApp, ReplyKeyboardMarkup, Update, WebAppInfo
 from telegram.constants import ChatAction, ParseMode
 from telegram.ext import (
-    Application, CallbackQueryHandler, CommandHandler, ContextTypes,
+    Application, ApplicationHandlerStop, CallbackQueryHandler, CommandHandler, ContextTypes,
     ConversationHandler, MessageHandler, filters,
 )
 
@@ -328,8 +329,12 @@ async def got_aim_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
 
 async def got_aim_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     q = update.callback_query
-    await q.answer()
     value = float(q.data.split(":")[1])
+    sug = context.user_data.get("plan", {}).get("suggested")
+    if sug is None or value > sug + 1:  # an old button from another plan
+        await q.answer("Butang ni dah lama. Taip bajet makan sehari 🙂")
+        return ASK_AIM
+    await q.answer()
     return await _finish_onboarding(update, context, value)
 
 
@@ -507,6 +512,11 @@ def habit_amounts(c, tg_id: int, category: str = MAKAN, n: int = 3) -> list[floa
     return sorted(common[:n])
 
 
+def num(a: float) -> str:
+    """An amount for button data: "6.5", "12", never "1e+06"."""
+    return f"{a:.2f}".rstrip("0").rstrip(".")
+
+
 def money_label(a: float) -> str:
     return f"RM{a:g}" if a == int(a) else f"RM{a:.2f}"
 
@@ -643,7 +653,7 @@ def amount_picker(tg_id: int, cat: str, back: bool = False) -> tuple[str, Kb]:
     last = [Btn("✍️ Jumlah lain", callback_data=f"tx:type:{cat}")]
     if back:
         last.append(Btn("↩️ Balik", callback_data="tx:add"))
-    kb = Kb([[Btn(money_label(a), callback_data=f"tx:amt:{cat}:{a:g}") for a in amounts], last])
+    kb = Kb([[Btn(money_label(a), callback_data=f"tx:amt:{cat}:{num(a)}") for a in amounts], last])
     return f"➕ {CATEGORY_LABEL[cat]}, berapa?", kb
 
 
@@ -1161,7 +1171,7 @@ async def send_checkin(bot, tg_id: int, at: str, force: bool = False) -> None:
         db.log_event(c, tg_id, "checkin_sent", at=at)
     word = meal_word(at)
     kb = Kb([
-        [Btn(money_label(a), callback_data=f"chk:{a:g}") for a in amounts],
+        [Btn(money_label(a), callback_data=f"chk:{num(a)}") for a in amounts],
         [Btn("Belum / tak makan", callback_data="chk:skip"), Btn("Lain jumlah", callback_data="chk:other")],
     ])
     await bot.send_message(user["chat_id"], f"🍛 Dah makan {word}? Berapa?", reply_markup=kb)
@@ -1230,7 +1240,7 @@ async def on_recap(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await q.message.reply_text(msg)
     elif choice == "forgot":
         kb = Kb([
-            [Btn(f"🍛 {money_label(a)}", callback_data=f"fg:{a:g}:{MAKAN}") for a in amounts],
+            [Btn(f"🍛 {money_label(a)}", callback_data=f"fg:{num(a)}:{MAKAN}") for a in amounts],
             [Btn("⛽ Minyak", callback_data="fg:other:minyak"), Btn("Taip sendiri", callback_data="fg:other:")],
         ])
         await q.message.reply_text("Apa yang lupa?", reply_markup=kb)
@@ -1341,6 +1351,82 @@ async def on_allocate(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         f"✅ {rm(to_makan)} ke bajet makan, {rm(to_tabung)} ke tabung.\n"
         f"Bajet makan hari ni: <b>{rm(snap.today_budget)}</b> (sebelum ni {rm(info['before'])})\n"
         f"🐷 Tabung: <b>{rm(snap.tabung)}</b>", parse_mode=HTML)
+
+
+# Button safety -----------------------------------------------------------------------------------
+# Buttons stay in the chat forever: after /padam, after an update to the bot, or from a plan that
+# was started over. Every tap is checked here first, so a handler only ever sees data it made.
+
+_AMT = r"(?:[1-9]\d{0,6}|0)(?:\.\d{1,2})?"
+_CAT = "(?:makan|minyak|lain)"
+
+
+def _button_patterns() -> dict[str, re.Pattern]:
+    alts = lambda keys: "(?:" + "|".join(map(re.escape, keys)) + ")"
+    raw = {
+        "cat": rf"cat:\d+:{_CAT}",
+        "tx": rf"tx:(?:add|cancel|cat:{_CAT}|type:{_CAT}|amt:{_CAT}:{_AMT}|undo:\d+)",
+        "chk": rf"chk:(?:skip|other|{_AMT})",
+        "rc": r"rc:(?:ok|forgot|income)",
+        "fg": rf"fg:(?:other|{_AMT}):{_CAT}?",
+        "inc": rf"inc:{alts(INCOME_KINDS)}",
+        "al": r"al:(?:gap|split|tabung|makan)",
+        "tb": rf"tb:{_AMT}",
+        "del": r"del:(?:yes|no)",
+        "rv": rf"rv:\d+:(?:r:{alts(service.REASONS)}|c:[01])",
+        "gg": r"gg:(?:join|new|leavemenu|back|leave:[A-Z0-9]{6}|cheer:[A-Z0-9]{6}:[0-9a-f]{10})",
+        "dm": r"dm:(?:go|no|chk|rc|rv|gg)",
+        "mn": r"mn:(?:baki|hari|undo|tabung|duitmasuk|plan|geng|demo|padam|menu)",
+        "st": r"st:(?:demo|real)",
+        "aim": rf"aim:{_AMT}",
+        "cm": rf"cm:(?:done|total|{alts(COMMITMENTS)})",
+    }
+    return {k: re.compile(v) for k, v in raw.items()}
+
+
+BUTTONS: dict[str, re.Pattern] = {}
+NO_PLAN_NEEDED = {"st", "aim", "cm", "dm", "del", "mn"}  # these work (or explain) without a plan
+
+
+def valid_button(data: str) -> bool:
+    if not BUTTONS:
+        BUTTONS.update(_button_patterns())
+    pattern = BUTTONS.get(data.split(":", 1)[0])
+    if pattern is None or not pattern.fullmatch(data):
+        return False
+    return not any(float(x) <= 0 for x in re.findall(_AMT + "$", data))  # amounts are above zero
+
+
+async def guard_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    q = update.callback_query
+    data = q.data or ""
+    if not valid_button(data):
+        await q.answer("Butang ni dah tak aktif. Tekan ☰ Menu 🙂")
+        raise ApplicationHandlerStop
+    if data.split(":", 1)[0] not in NO_PLAN_NEEDED:
+        with db.connect() as c:
+            registered = db.get_user(c, q.from_user.id) is not None
+        if not registered:
+            await q.answer("Taip /start dulu untuk set plan 🙂", show_alert=True)
+            raise ApplicationHandlerStop
+
+
+async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Never leave the user without an answer, and keep the details in the log."""
+    log.error("Error while handling an update", exc_info=context.error)
+    if not isinstance(update, Update):
+        return
+    try:
+        if update.callback_query:
+            await update.callback_query.answer("Maaf, ada masalah 🙏 Cuba lagi.")
+    except Exception:
+        pass  # already answered
+    try:
+        if update.effective_message:
+            await update.effective_message.reply_text(
+                "Maaf, ada masalah kecil 🙏 Cuba lagi, atau tekan ☰ Menu.", reply_markup=LOG_KB)
+    except Exception:
+        log.exception("Could not tell the user about the error")
 
 
 # Scheduling -----------------------------------------------------------------------------------
@@ -1524,6 +1610,8 @@ def build_app(token: str) -> Application:
         fallbacks=[CommandHandler("batal", cancel), CommandHandler("demo", demo_from_onboarding)],
         allow_reentry=True,
     )
+    app.add_handler(CallbackQueryHandler(guard_button), group=-1)
+    app.add_error_handler(on_error)
     app.add_handler(onboarding)
     app.add_handler(CommandHandler("batal", cancel_pending))
     app.add_handler(CommandHandler("baki", cmd_baki))

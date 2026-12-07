@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import re
 import time as _time
 from datetime import date, timedelta
@@ -113,9 +114,17 @@ def _money(value, *, allow_zero: bool = False, maximum: float = 100000) -> float
         amount = round(float(value), 2)
     except (TypeError, ValueError):
         raise web.HTTPBadRequest(text='{"error":"amount"}', content_type="application/json")
-    if amount < 0 or (amount == 0 and not allow_zero) or amount > maximum:
+    if not math.isfinite(amount) or amount < 0 or (amount == 0 and not allow_zero) or amount > maximum:
         raise web.HTTPBadRequest(text='{"error":"amount"}', content_type="application/json")
     return amount
+
+
+def _id(value) -> int:
+    """A database id from the request; anything else is a 400, never a crash."""
+    text = str(value if value is not None else "").strip()
+    if not text.isdigit() or len(text) > 15:
+        raise web.HTTPBadRequest(text='{"error":"id"}', content_type="application/json")
+    return int(text)
 
 
 _TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
@@ -233,7 +242,7 @@ async def api_add_txn(request: web.Request) -> web.Response:
 
 
 async def api_edit_txn(request: web.Request) -> web.Response:
-    txn_id = int(request.match_info["id"])
+    txn_id = _id(request.match_info["id"])
     data = await _body(request) if request.method == "PATCH" else {}
     with db.connect() as c:
         user = _user(c, request)
@@ -262,7 +271,7 @@ async def api_review(request: web.Request) -> web.Response:
     data = await _body(request)
     with db.connect() as c:
         user = _user(c, request)
-        review = db.get_review(c, user["tg_id"], int(data.get("id") or 0))
+        review = db.get_review(c, user["tg_id"], _id(data.get("id")))
         if review is None:
             raise web.HTTPNotFound()
         reason = data.get("reason")
