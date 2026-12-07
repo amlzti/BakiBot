@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 # Onboarding mixes text and button steps; per-chat tracking is what we want.
 warnings.filterwarnings("ignore", message=".*per_message=False.*")
 
-ASK_INCOME, ASK_PAYDAY, ASK_COMMIT, ASK_SAVE, ASK_FUEL, ASK_AIM = range(6)
+ASK_INCOME, ASK_PAYDAY, ASK_COMMIT, ASK_SAVE, ASK_FUEL, ASK_AIM, ASK_MODE = range(7)
 HTML = ParseMode.HTML
 
 
@@ -66,13 +66,36 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         f"Hai {esc(user.first_name)}! 👋 Saya <b>BakiBot</b>.\n"
         "Saya bantu you tahu berapa <b>baki duit makan & minyak</b> setiap hari, "
         "dan simpan apa yang tak dibelanja.\n\n"
-        "Jom set plan bulan ni: 5 soalan, 1 minit. (/batal untuk berhenti)\n"
-        "Nak tengok contoh dulu? Taip /demo.\n\n"
-        "<b>1/5</b> Berapa duit masuk sebulan? Elaun, PTPTN, part-time, semua sekali.\n"
-        "Contoh: <code>1200</code>",
-        parse_mode=HTML,
+        "Nak mula macam mana?\n"
+        "🧪 <b>Cuba demo</b>: tengok semua feature guna data contoh. Tak perlu isi apa-apa.\n"
+        "📝 <b>Set plan sebenar</b>: jawab 5 soalan pasal duit you (1 minit).",
+        parse_mode=HTML, reply_markup=START_KB,
     )
+    return ASK_MODE
+
+
+START_KB = Kb([[Btn("🧪 Cuba demo dulu", callback_data="st:demo")],
+               [Btn("📝 Set plan sebenar", callback_data="st:real")]])
+FIRST_QUESTION = ("<b>1/5</b> Berapa duit masuk sebulan? Elaun, PTPTN, part-time, semua sekali.\n"
+                  "Contoh: <code>1200</code>")
+
+
+async def got_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    q = update.callback_query
+    await q.answer()
+    await q.edit_message_reply_markup(None)
+    if q.data == "st:demo":
+        await run_demo(q.message, context, q.from_user)
+        return ConversationHandler.END
+    await q.message.reply_text(
+        "📝 Okay, jom set plan <b>sebenar</b> you. Isi nombor betul ya. "
+        "(/batal untuk berhenti)\n\n" + FIRST_QUESTION, parse_mode=HTML)
     return ASK_INCOME
+
+
+async def mode_typed(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    await update.message.reply_text("Pilih satu dulu 👇", reply_markup=START_KB)
+    return ASK_MODE
 
 
 async def _ask_number(update: Update, *, allow_zero: bool = False) -> float | None:
@@ -369,8 +392,7 @@ HOW_TO_LOG = "Lepas bayar, tekan <b>🍛 Makan</b>, <b>⛽ Minyak</b> atau <b>�
 def reminder_line(user) -> str:
     """Only the reminders still to come today, so a user who joins at 9pm isn't told about lunch."""
     now = db.now().strftime("%H:%M")
-    later = [f"{label} ({t})" for label, t in (("makan tengah hari", user["lunch_time"]),
-                                                ("makan malam", user["dinner_time"])) if t > now]
+    later = [f"makan {meal_word(t)} ({t})" for t in db.meal_reminders(user) if t > now]
     asks = f"tanya {' dan '.join(later)}" if later else ""
     recap = f"hantar ringkasan pukul {user['recap_time']}" if user["recap_time"] > now else ""
     parts = [p for p in (asks, recap) if p]
@@ -1044,23 +1066,38 @@ async def on_tabung_withdraw(update: Update, context: ContextTypes.DEFAULT_TYPE)
 # Meal check-ins (Tanya) -------------------------------------------------------------------------
 
 async def checkin_job(context: ContextTypes.DEFAULT_TYPE) -> None:
-    tg_id, meal = context.job.data
-    await send_checkin(context.bot, tg_id, meal)
+    tg_id, at = context.job.data
+    await send_checkin(context.bot, tg_id, at)
 
 
-async def send_checkin(bot, tg_id: int, meal: str, force: bool = False) -> None:
+def meal_word(at: str) -> str:
+    h, m = (int(x) for x in at.split(":"))
+    minutes = h * 60 + m
+    if minutes < 10 * 60 + 30:
+        return "pagi"
+    if minutes < 15 * 60:
+        return "tengah hari"
+    if minutes < 18 * 60 + 30:
+        return "petang"
+    return "malam"
+
+
+async def send_checkin(bot, tg_id: int, at: str, force: bool = False) -> None:
+    """Ask "Dah makan?" for the reminder at `at` ("HH:MM"; "lunch"/"dinner" also accepted)."""
     with db.connect() as c:
         user = db.get_user(c, tg_id)
         if user is None:
             return
         rows = db.txns_on(c, tg_id, db.today())
-        since_hour = 11 if meal == "lunch" else 17
+        if at in ("lunch", "dinner"):
+            at = user["lunch_time"] if at == "lunch" else user["dinner_time"]
+        since_hour = max(0, int(at.split(":")[0]) - 3)  # a meal logged in the last ~3 hours counts
         if not force and any(r["category"] == MAKAN and datetime.fromisoformat(r["ts"]).hour >= since_hour
                              for r in rows):
             return  # already logged a meal, no need to ask
         amounts = habit_amounts(c, tg_id)
-        db.log_event(c, tg_id, "checkin_sent", meal=meal)
-    word = "tengah hari" if meal == "lunch" else "malam"
+        db.log_event(c, tg_id, "checkin_sent", at=at)
+    word = meal_word(at)
     kb = Kb([
         [Btn(money_label(a), callback_data=f"chk:{a:g}") for a in amounts],
         [Btn("Belum / tak makan", callback_data="chk:skip"), Btn("Lain jumlah", callback_data="chk:other")],
@@ -1254,8 +1291,8 @@ def _parse_time(value: str) -> time:
 def unschedule_user(app: Application, tg_id: int) -> None:
     if app.job_queue is None:
         return
-    for suffix in ("lunch", "dinner", "recap"):
-        for job in app.job_queue.get_jobs_by_name(f"{tg_id}:{suffix}"):
+    for job in app.job_queue.jobs():
+        if job.name and job.name.startswith(f"{tg_id}:"):
             job.schedule_removal()
 
 
@@ -1266,8 +1303,8 @@ def schedule_user(app: Application, user) -> None:
     tg_id = user["tg_id"]
     unschedule_user(app, tg_id)
     jq = app.job_queue
-    jq.run_daily(checkin_job, _parse_time(user["lunch_time"]), data=(tg_id, "lunch"), name=f"{tg_id}:lunch")
-    jq.run_daily(checkin_job, _parse_time(user["dinner_time"]), data=(tg_id, "dinner"), name=f"{tg_id}:dinner")
+    for at in db.meal_reminders(user):
+        jq.run_daily(checkin_job, _parse_time(at), data=(tg_id, at), name=f"{tg_id}:chk:{at}")
     jq.run_daily(recap_job, _parse_time(user["recap_time"]), data=tg_id, name=f"{tg_id}:recap")
 
 
@@ -1412,6 +1449,7 @@ def build_app(token: str) -> Application:
         entry_points=[CommandHandler("start", start), CommandHandler("plan", start),
                       CallbackQueryHandler(start, pattern=r"^mn:plan$")],
         states={
+            ASK_MODE: [CallbackQueryHandler(got_mode, pattern=r"^st:"), MessageHandler(number, mode_typed)],
             ASK_INCOME: [MessageHandler(number, got_income)],
             ASK_PAYDAY: [MessageHandler(number, got_payday)],
             ASK_COMMIT: [MessageHandler(number, got_commit),

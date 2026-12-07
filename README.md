@@ -21,7 +21,7 @@ After you pay, tap **🍛 Makan** (or Minyak / Lain) at the bottom and pick the 
 - **Log in two taps.** Tap **🍛 Makan**, **⛽ Minyak** or **📦 Lain** under the chat, then tap the amount. Undo or add more with one tap.
 - **Daily budget.** Your makan money is split across the days until payday. Spend too much today and tomorrow's budget adjusts.
 - **Tabung.** Whatever you don't spend on makan goes into a virtual tabung at the end of the day.
-- **Reminders.** At lunch and dinner the bot asks "Dah makan? Berapa?". At 10 PM it shows today's list so you can add anything you forgot.
+- **Reminders.** At lunch and dinner the bot asks "Dah makan? Berapa?". At 10 PM it shows today's list so you can add anything you forgot. Change the times, add more reminders or remove them in the website's **Settings → Reminders**.
 - **Payday check-in.** On payday it looks back at last month. If you missed your savings goal, it asks why, then whether to keep the tabung for next month or start fresh.
 - **Geng Jimat.** Join friends' circles with a code (`/geng KOD`) and cheer each other on. Friends only see streaks, never amounts.
 - **Website.** Charts, history, tabung and settings, on phone or laptop. Open it from the **Dashboard** button in the chat or with `/web`.

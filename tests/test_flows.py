@@ -25,7 +25,11 @@ async def scenario(h: Harness, h2: Harness) -> None:
 
     section(h, "1. /start: set plan (dengan nombor salah macam dalam screenshot)")
     r = await h.type("/start")
-    assert "1/5" in r
+    assert "Cuba demo dulu" in r and "1/5" not in r
+    r = await h.type("1200")
+    assert "Pilih satu dulu" in r
+    r = await h.tap("Set plan sebenar")
+    assert "1/5" in r and "sebenar" in r
     r = await h.type("empat ratus")
     assert "taip nombor" in r
     await h.type("400.70")
@@ -226,6 +230,24 @@ def test_all_flows(tmp_path, monkeypatch):
         finally:
             if os.environ.get("FLOWS_OUT"):
                 write_transcript(h, os.environ["FLOWS_OUT"])
+            await h.close()
+        assert not h.errors, h.errors
+
+    run(main())
+
+
+def test_start_can_go_straight_to_demo(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "demo.db"))
+
+    async def main():
+        h = await Harness.create(bot.build_app, user_id=7, first_name="Baru")
+        try:
+            await h.type("/start")
+            r = await h.tap("Cuba demo dulu")
+            assert "Mod demo siap" in r
+            r = await h.type("📊 Baki")  # demo data is in, no plan questions asked
+            assert "Baki makan" in r or "Makan hari ni" in r
+        finally:
             await h.close()
         assert not h.errors, h.errors
 

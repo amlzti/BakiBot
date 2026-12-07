@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import time as _time
 from datetime import date, timedelta
 from pathlib import Path
@@ -115,6 +116,16 @@ def _money(value, *, allow_zero: bool = False, maximum: float = 100000) -> float
     if amount < 0 or (amount == 0 and not allow_zero) or amount > maximum:
         raise web.HTTPBadRequest(text='{"error":"amount"}', content_type="application/json")
     return amount
+
+
+_TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
+
+
+def _hhmm(value) -> str:
+    text = str(value or "").strip()[:5]
+    if not _TIME.fullmatch(text):
+        raise web.HTTPBadRequest(text='{"error":"time"}', content_type="application/json")
+    return text
 
 
 # Shared shapes ----------------------------------------------------------------------------------
@@ -292,7 +303,29 @@ async def api_settings(request: web.Request) -> web.Response:
             user = db.get_user(c, user["tg_id"])
         snap = service.snapshot(c, user)
     return ok({"daily_aim": user["daily_aim"], "fuel_weekly": user["fuel_weekly"],
-               "next_payday": snap.next_payday.isoformat(), "floor": user["floor"]})
+               "next_payday": snap.next_payday.isoformat(), "floor": user["floor"],
+               "reminders": db.meal_reminders(user), "recap_time": user["recap_time"],
+               "max_reminders": db.MAX_REMINDERS})
+
+
+async def api_reminders(request: web.Request) -> web.Response:
+    """Meal check-in times ("Dah makan?") and the nightly summary time."""
+    data = await _body(request)
+    times = data.get("reminders")
+    if not isinstance(times, list) or len(times) > db.MAX_REMINDERS:
+        raise web.HTTPBadRequest(text='{"error":"reminders"}', content_type="application/json")
+    times = sorted({_hhmm(t) for t in times})
+    recap = _hhmm(data.get("recap_time"))
+    with db.connect() as c:
+        user = _user(c, request)
+        db.save_user(c, user["tg_id"], reminders=json.dumps(times), recap_time=recap)
+        db.log_event(c, user["tg_id"], "reminders_set", reminders=times, recap_time=recap)
+        user = db.get_user(c, user["tg_id"])
+    ptb = request.app.get("ptb")
+    if ptb is not None:  # move the Telegram reminders to the new times straight away
+        from .bot import schedule_user
+        schedule_user(ptb, user)
+    return ok({"reminders": times, "recap_time": recap})
 
 
 async def api_delete_me(request: web.Request) -> web.Response:
@@ -373,6 +406,7 @@ def build_web(ptb=None) -> web.Application:
         web.post("/api/review", api_review),
         web.get("/api/settings", api_settings),
         web.post("/api/settings", api_settings),
+        web.post("/api/reminders", api_reminders),
         web.delete("/api/me", api_delete_me),
         web.get("/api/geng", api_geng),
         web.post("/api/geng", api_geng),

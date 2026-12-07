@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS users (
     lunch_time TEXT NOT NULL,
     dinner_time TEXT NOT NULL,
     recap_time TEXT NOT NULL,
+    reminders TEXT NOT NULL DEFAULT '',
     first_day TEXT NOT NULL,
     last_closed TEXT,
     created_at TEXT NOT NULL
@@ -127,7 +128,8 @@ def init(path: str | None = None) -> None:
         for name, ddl in (("commitment_items", "TEXT NOT NULL DEFAULT '{}'"),
                           ("goal_name", "TEXT NOT NULL DEFAULT ''"),
                           ("goal_target", "REAL NOT NULL DEFAULT 0"),
-                          ("is_demo", "INTEGER NOT NULL DEFAULT 0")):
+                          ("is_demo", "INTEGER NOT NULL DEFAULT 0"),
+                          ("reminders", "TEXT NOT NULL DEFAULT ''")):
             if name not in cols:  # databases made before this column existed
                 c.execute(f"ALTER TABLE users ADD COLUMN {name} {ddl}")
         old = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='geng'").fetchone()
@@ -151,8 +153,18 @@ def today() -> date:
 USER_FIELDS = (
     "chat_id", "name", "income", "payday_day", "commitments", "commitment_items", "goal_name", "goal_target", "is_demo", "saving_aim",
     "fuel_weekly", "daily_aim", "floor", "lunch_time", "dinner_time",
-    "recap_time", "first_day", "last_closed",
+    "recap_time", "reminders", "first_day", "last_closed",
 )
+
+MAX_REMINDERS = 8
+
+
+def meal_reminders(user) -> list[str]:
+    """Times ("HH:MM", sorted) when the bot asks "Dah makan?". Empty column = lunch and dinner."""
+    raw = user["reminders"] if "reminders" in user.keys() else ""
+    if not raw:
+        return sorted({user["lunch_time"], user["dinner_time"]})
+    return sorted(set(json.loads(raw)))
 
 
 def get_user(c: sqlite3.Connection, tg_id: int) -> sqlite3.Row | None:
