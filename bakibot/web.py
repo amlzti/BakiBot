@@ -354,7 +354,14 @@ async def api_geng(request: web.Request) -> web.Response:
             elif action == "leave":
                 service.geng_leave_code(c, tg_id, str(data.get("code") or ""))
                 result = "ok"
+            elif action == "cheer":
+                code = str(data.get("code") or "")
+                result, friend = service.geng_cheer(c, tg_id, code, str(data.get("to") or ""))
         circles = service.geng_view(c, tg_id)
+    if result == "ok" and request.app.get("ptb") is not None:
+        from .bot import notify_cheer
+        name = next((g["name"] for g in circles if g["code"] == db.normalize_code(code)), "")
+        await notify_cheer(request.app["ptb"].bot, user["name"], friend, name)
     return ok({"result": result, "circles": circles})
 
 

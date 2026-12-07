@@ -864,27 +864,74 @@ GENG_JOIN_MSG = {
 }
 
 
+GENG_STATUS = {"on_track": "✅", "slightly_over": "🟡", "over": "⚠️"}
+MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
+
+
+def geng_cheer_line(g: dict) -> str:
+    """One line to keep the circle going."""
+    you = next((m for m in g["members"] if m["you"]), None)
+    behind = [m["name"] for m in g["members"] if not m["you"] and not m["under_today"]]
+    if g["on_track"] == g["total"]:
+        return "🎉 Semua on track hari ni! Jaga streak sama-sama 🔥"
+    if you and not you["under_today"]:
+        return "💪 Hari ni terlebih sikit, takpe. Esok mula fresh, geng you ada dengan you!"
+    return f"👏 {', '.join(behind[:2])} perlukan semangat hari ni. Tekan Cheer!"
+
+
 def geng_text(circles: list[dict]) -> str:
     if not circles:
-        return ("👥 <b>Geng Jimat</b>\n\nYou belum ada geng. Join geng kawan guna kod dia, "
-                "atau buat geng sendiri.\n\nKawan cuma nampak streak & under/over hari ni, "
-                "bukan jumlah duit.")
+        return ("👥 <b>Geng Jimat</b>\n\nBerjimat lagi senang bila ada geng 💪\n"
+                "Join geng kawan guna kod dia, atau buat geng sendiri. Lawan streak, "
+                "cari juara minggu, dan cheer kawan yang tengah struggle.\n\n"
+                "Kawan cuma nampak streak & on track hari ni, bukan jumlah duit.")
     lines = ["👥 <b>Geng Jimat</b>"]
     for g in circles:
         lines.append(f"\n<b>{esc(g['name'])}</b> · kod <code>{g['code']}</code>")
+        bar = "🟩" * g["on_track"] + "⬜" * (g["total"] - g["on_track"])
+        lines.append(f"{bar} {g['on_track']}/{g['total']} on track hari ni")
+        if g["last_week_winner"]:
+            lines.append(f"🏆 Juara minggu lepas: <b>{esc(g['last_week_winner'])}</b>")
+        if g["saved_week"] is not None:
+            lines.append(f"🐷 Tabung geng minggu ni: <b>{rm(g['saved_week'])}</b>")
+        lines.append("")
         for m in g["members"]:
-            mark = "✅" if m["under_today"] else "⚠️"
-            streak = f" · 🔥{m['streak']}" if m["streak"] else ""
-            lines.append(f"{mark} {esc(m['name'])}{' (you)' if m['you'] else ''}{streak}")
-    lines.append("\nKawan cuma nampak streak & under/over hari ni, bukan jumlah duit.")
+            medal = MEDALS.get(m["rank"], "▫️")
+            streak = f" 🔥{m['streak']}" if m["streak"] else ""
+            cheers = f" · 👏{m['cheers_today']}" if m["cheers_today"] else ""
+            lines.append(f"{medal} {esc(m['name'])}{' (you)' if m['you'] else ''}{streak} "
+                         f"{GENG_STATUS[m['status']]}{cheers}")
+        lines.append(geng_cheer_line(g))
+    lines.append("\nKawan cuma nampak streak & on track hari ni, bukan jumlah duit you.")
     return "\n".join(lines)
 
 
 def geng_kb(circles: list[dict]) -> Kb:
-    rows = [[Btn("🔑 Masuk kod", callback_data="gg:join"), Btn("➕ Buat geng", callback_data="gg:new")]]
+    rows = []
+    for g in circles:
+        friends = [m for m in g["members"] if not m["you"]]
+        # people who need it most first: over today, then everyone else
+        friends.sort(key=lambda m: m["under_today"])
+        btns = [Btn(f"{'✓' if m['cheered'] else '👏'} {m['name'][:14]}",
+                    callback_data=f"gg:cheer:{g['code']}:{m['id']}") for m in friends[:4]]
+        rows += [btns[i:i + 2] for i in range(0, len(btns), 2)]
+    rows.append([Btn("🔑 Masuk kod", callback_data="gg:join"), Btn("➕ Buat geng", callback_data="gg:new")])
     if circles:
         rows.append([Btn("🚪 Keluar geng", callback_data="gg:leavemenu")])
     return Kb(rows)
+
+
+async def notify_cheer(bot_, from_name: str, friend, circle_name: str) -> None:
+    """Tell the friend someone cheered them. Demo friends (negative ids) have no chat."""
+    if friend is None or friend["tg_id"] <= 0:
+        return
+    try:
+        await bot_.send_message(
+            friend["chat_id"],
+            f"👏 <b>{esc(from_name or 'Kawan')}</b> cheer you dalam geng <b>{esc(circle_name)}</b>!\n"
+            "Geng you sokong you. Jom jaga bajet hari ni 💪", parse_mode=HTML)
+    except Exception:  # friend blocked the bot, etc.
+        log.exception("Could not send cheer to %s", friend["tg_id"])
 
 
 async def show_geng(message, tg_id: int, edit: bool = False) -> None:
@@ -922,7 +969,8 @@ async def cmd_geng(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def on_geng(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     q = update.callback_query
-    await q.answer()
+    if not q.data.startswith("gg:cheer:"):  # a cheer answers with its own message
+        await q.answer()
     tg_id = q.from_user.id
     action = q.data.split(":", 2)[1:]
     if action[0] == "join":
@@ -937,6 +985,20 @@ async def on_geng(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         rows = [[Btn(f"🚪 {g['name']}", callback_data=f"gg:leave:{g['code']}")] for g in circles]
         rows.append([Btn("↩️ Balik", callback_data="gg:back")])
         await q.edit_message_text("Nak keluar geng mana?", reply_markup=Kb(rows))
+    elif action[0] == "cheer" and len(action) > 1:
+        code, _, to = action[1].partition(":")
+        with db.connect() as c:
+            status, friend = service.geng_cheer(c, tg_id, code, to)
+            me = db.get_user(c, tg_id)
+            name = next((g["name"] for g in db.gengs_of(c, tg_id) if g["code"] == code), "")
+        if status == "ok":
+            await notify_cheer(context.bot, me["name"] if me else "", friend, name)
+            await q.answer(f"👏 Cheer dihantar ke {friend['name'] or 'kawan'}!")
+        else:
+            await q.answer({"already": "Dah cheer dia hari ni 👍", "self": "Tak boleh cheer diri sendiri 😄"}
+                           .get(status, "Geng ni dah tiada."))
+        if status == "ok":
+            await show_geng(q.message, tg_id, edit=True)
     elif action[0] == "leave" and len(action) > 1:
         with db.connect() as c:
             service.geng_leave_code(c, tg_id, action[1])

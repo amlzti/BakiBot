@@ -140,3 +140,32 @@ def test_demo_seed_fills_everything_and_is_hidden_from_real_users(conn):
     assert all(u["tg_id"] > 0 for u in db.all_users(conn))  # demo friends never get scheduled messages
     service.seed_demo(conn, 7, 7, "Judge")  # running /demo again starts fresh
     assert len(service.geng_view(conn, 7)[0]["members"]) == 4
+
+
+def test_geng_motivation_and_privacy(conn):
+    for i, name in ((2, "Hana"), (3, "Ravi")):
+        db.save_user(conn, i, chat_id=i, name=name, income=1200, payday_day=25, commitments=300,
+                     saving_aim=100, fuel_weekly=40, daily_aim=20, floor=10, lunch_time="13:30",
+                     dinner_time="20:00", recap_time="22:00", first_day="2026-11-25", last_closed=None)
+    status, code = service.geng_create_named(conn, 1, "Geng Kolej")
+    service.geng_join_code(conn, 2, code)
+    today = date(2026, 12, 9)  # Wednesday
+    for day in ("2026-12-01", "2026-12-02", "2026-12-03"):  # last week: Hana under, Ravi over
+        _txn_for(conn, 2, day, 5)
+    view = service.geng_view(conn, 1, today)[0]
+    assert view["saved_week"] is None  # two people: a total would give away a friend's amount
+    assert view["last_week_winner"] == "Hana"
+    service.geng_join_code(conn, 3, code)
+    view = service.geng_view(conn, 1, today)[0]
+    assert view["total"] == 3 and view["saved_week"] is not None
+    assert all("tabung" not in m and "spent" not in m for m in view["members"])
+    hana = next(m for m in view["members"] if m["name"] == "Hana")
+    assert service.geng_cheer(conn, 1, code, hana["id"])[0] == "ok"
+    assert service.geng_cheer(conn, 1, code, hana["id"])[0] == "already"
+    me = next(m for m in view["members"] if m["you"])
+    assert service.geng_cheer(conn, 1, code, me["id"])[0] == "self"
+
+
+def _txn_for(c, tg_id, day, amount):
+    c.execute("INSERT INTO txns (tg_id, ts, day, amount, category, merchant, source)"
+              " VALUES (?, ?, ?, ?, 'makan', '', 'text')", (tg_id, day + "T12:00:00+08:00", day, amount))

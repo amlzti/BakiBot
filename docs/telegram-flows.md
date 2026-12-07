@@ -430,10 +430,10 @@ Tabung bertambah bila belanja makan bawah bajet hari tu. Duit sebenar kekal dala
 
 ```
 Hari ni
-⛽ 16:13 Minyak: RM5.00
-⛽ 16:13 Minyak: RM10.00
-🍛 16:13 nasi lemak: RM12.00
-⛽ 16:13 Minyak: RM20.00
+⛽ 16:19 Minyak: RM5.00
+⛽ 16:19 Minyak: RM10.00
+🍛 16:19 nasi lemak: RM12.00
+⛽ 16:19 Minyak: RM20.00
 ```
 
 **User:** 👆 [↩️ Padam rekod terakhir]
@@ -565,9 +565,10 @@ RM30.00: Dicatat sebagai hutang 📝 Bajet tak berubah. Jangan lupa bayar balik 
 ```
 👥 Geng Jimat
 
-You belum ada geng. Join geng kawan guna kod dia, atau buat geng sendiri.
+Berjimat lagi senang bila ada geng 💪
+Join geng kawan guna kod dia, atau buat geng sendiri. Lawan streak, cari juara minggu, dan cheer kawan yang tengah struggle.
 
-Kawan cuma nampak streak & under/over hari ni, bukan jumlah duit.
+Kawan cuma nampak streak & on track hari ni, bukan jumlah duit.
 [🔑 Masuk kod]  [➕ Buat geng]
 ```
 
@@ -584,8 +585,8 @@ Kawan cuma nampak streak & under/over hari ni, bukan jumlah duit.
 ```
 🎉 Geng Kolej siap!
 
-Kongsi kod ni dengan kawan: EJ6VGF
-Dorang taip /geng EJ6VGF dalam bot, atau masuk kod kat website.
+Kongsi kod ni dengan kawan: N5TVUT
+Dorang taip /geng N5TVUT dalam bot, atau masuk kod kat website.
 ```
 
 **User:** ⌨️ /geng
@@ -593,11 +594,58 @@ Dorang taip /geng EJ6VGF dalam bot, atau masuk kod kat website.
 ```
 👥 Geng Jimat
 
-Geng Kolej · kod EJ6VGF
-⚠️ Aina (you)
-✅ Kawan
+Geng Kolej · kod N5TVUT
+🟩⬜ 1/2 on track hari ni
 
-Kawan cuma nampak streak & under/over hari ni, bukan jumlah duit.
+▫️ Kawan ✅
+▫️ Aina (you) ⚠️
+💪 Hari ni terlebih sikit, takpe. Esok mula fresh, geng you ada dengan you!
+
+Kawan cuma nampak streak & on track hari ni, bukan jumlah duit you.
+[👏 Kawan]
+[🔑 Masuk kod]  [➕ Buat geng]
+[🚪 Keluar geng]
+```
+
+**User:** 👆 [👏 Kawan]
+
+*(notifikasi kecil: 👏 Cheer dihantar ke Kawan!)*
+
+```
+✏️ (mesej dikemas kini)
+👥 Geng Jimat
+
+Geng Kolej · kod N5TVUT
+🟩⬜ 1/2 on track hari ni
+
+▫️ Kawan ✅ · 👏1
+▫️ Aina (you) ⚠️
+💪 Hari ni terlebih sikit, takpe. Esok mula fresh, geng you ada dengan you!
+
+Kawan cuma nampak streak & on track hari ni, bukan jumlah duit you.
+[✓ Kawan]
+[🔑 Masuk kod]  [➕ Buat geng]
+[🚪 Keluar geng]
+```
+
+**User:** 👆 [✓ Kawan]
+
+*(notifikasi kecil: Dah cheer dia hari ni 👍)*
+
+**User:** ⌨️ /geng
+
+```
+👥 Geng Jimat
+
+Geng Kolej · kod N5TVUT
+🟩⬜ 1/2 on track hari ni
+
+▫️ Kawan ✅ · 👏1
+▫️ Aina (you) ⚠️
+💪 Hari ni terlebih sikit, takpe. Esok mula fresh, geng you ada dengan you!
+
+Kawan cuma nampak streak & on track hari ni, bukan jumlah duit you.
+[✓ Kawan]
 [🔑 Masuk kod]  [➕ Buat geng]
 [🚪 Keluar geng]
 ```
@@ -617,9 +665,10 @@ Nak keluar geng mana?
 ✏️ (mesej dikemas kini)
 👥 Geng Jimat
 
-You belum ada geng. Join geng kawan guna kod dia, atau buat geng sendiri.
+Berjimat lagi senang bila ada geng 💪
+Join geng kawan guna kod dia, atau buat geng sendiri. Lawan streak, cari juara minggu, dan cheer kawan yang tengah struggle.
 
-Kawan cuma nampak streak & under/over hari ni, bukan jumlah duit.
+Kawan cuma nampak streak & on track hari ni, bukan jumlah duit.
 [🔑 Masuk kod]  [➕ Buat geng]
 ```
 
@@ -705,10 +754,10 @@ Minyak minggu ni: terlebih RM5.00
 
 ```
 📊 Ringkasan hari ni
-⛽ 16:13 Minyak: RM5.00
-⛽ 16:13 Minyak: RM10.00
-🍛 16:13 nasi lemak: RM12.00
-🍛 16:13 Makan: RM6.50
+⛽ 16:19 Minyak: RM5.00
+⛽ 16:19 Minyak: RM10.00
+🍛 16:19 nasi lemak: RM12.00
+🍛 16:19 Makan: RM6.50
 
 Makan RM18.50 / RM5.78: terlebih RM12.72
 
@@ -781,11 +830,11 @@ Minyak minggu ni: terlebih RM5.00
 
 ```
 Hari ni
-⛽ 16:13 Minyak: RM5.00
-⛽ 16:13 Minyak: RM10.00
-🍛 16:13 nasi lemak: RM12.00
-🍛 16:13 Makan: RM6.50
-🍛 16:13 Makan: RM5.00
+⛽ 16:19 Minyak: RM5.00
+⛽ 16:19 Minyak: RM10.00
+🍛 16:19 nasi lemak: RM12.00
+🍛 16:19 Makan: RM6.50
+🍛 16:19 Makan: RM5.00
 ```
 
 **User:** ⌨️ /tabung
@@ -998,12 +1047,19 @@ Nak ubah goal? Buka /web → Tabung.
 👥 Geng Jimat
 
 Geng Demo · kod GENG26
-✅ Hana · 🔥9
-✅ Mei Ling · 🔥10
-⚠️ Ravi · 🔥11
-✅ Aina (you) · 🔥9
+🟩🟩🟩⬜ 3/4 on track hari ni
+🏆 Juara minggu lepas: Ravi
+🐷 Tabung geng minggu ni: RM0.00
 
-Kawan cuma nampak streak & under/over hari ni, bukan jumlah duit.
+🥇 Ravi 🔥11 ⚠️
+🥈 Mei Ling 🔥10 ✅
+🥉 Aina (you) 🔥9 ✅
+▫️ Hana 🔥9 ✅
+👏 Ravi perlukan semangat hari ni. Tekan Cheer!
+
+Kawan cuma nampak streak & on track hari ni, bukan jumlah duit you.
+[👏 Ravi]  [👏 Mei Ling]
+[👏 Hana]
 [🔑 Masuk kod]  [➕ Buat geng]
 [🚪 Keluar geng]
 ```

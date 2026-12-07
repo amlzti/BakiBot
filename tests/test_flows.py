@@ -123,20 +123,28 @@ async def scenario(h: Harness, h2: Harness) -> None:
     section(h, "7. ☰ Menu: Geng Jimat (buat, join, keluar)")
     await h.type("☰ Menu")
     r = await h.tap("Geng Jimat")
-    assert "belum ada geng" in r
+    assert "Berjimat lagi senang" in r
     await h.tap("Buat geng")
     r = await h.type("Geng Kolej")
     assert "🎉 Geng Kolej siap" in r
     code = r.split("Kongsi kod ni dengan kawan: ")[1].split()[0]
     r = await h2.type(f"/geng {code}")
     assert "Kawan (you)" in r and "Aina" in r
+    r = await h.type("/geng")
+    assert "1/2 on track" in r or "2/2 on track" in r
+    r = await h.tap("👏 Kawan")
+    assert "👏 Cheer dihantar ke Kawan!" in h.tg.toasts
+    assert "Aina cheer you dalam geng Geng Kolej" in h2.tg.last_bot()
+    assert "👏1" in r
+    await h.tap("✓ Kawan")
+    assert h.tg.toasts[-1] == "Dah cheer dia hari ni 👍"
     await h2.tap("Masuk kod")
     r = await h2.type("ZZZZZZ")
     assert "tak jumpa" in r
     await h.type("/geng")
     await h.tap("Keluar geng")
     r = await h.tap("🚪 Geng Kolej")
-    assert "belum ada geng" in r
+    assert "Berjimat lagi senang" in r
 
     section(h, "8. ☰ Menu: Ubah plan, lepas tu /batal")
     await h.type("☰ Menu")

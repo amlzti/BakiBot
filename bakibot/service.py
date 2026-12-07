@@ -1,6 +1,8 @@
 """Glue between the database and the budget maths."""
 from __future__ import annotations
 
+import hashlib
+import json
 import sqlite3
 from datetime import date, timedelta
 
@@ -134,17 +136,86 @@ def answer_review(c: sqlite3.Connection, tg_id: int, review: sqlite3.Row, *, rea
 
 # Geng Jimat (savings circles) ------------------------------------------------------------------
 
-def geng_view(c: sqlite3.Connection, tg_id: int) -> list[dict]:
-    """The user's circles. Friends only ever see streaks and under/over, never amounts."""
+GROUP_TOTAL_MIN = 3  # below this, a group total would give away a friend's amount
+
+
+def member_key(code: str, tg_id: int) -> str:
+    """Stable id for a member in one circle, without exposing their Telegram id."""
+    return hashlib.sha256(f"{code}:{tg_id}".encode()).hexdigest()[:10]
+
+
+def _cheers_today(c: sqlite3.Connection, today: date) -> list[tuple[int, dict]]:
+    rows = c.execute("SELECT tg_id, data FROM events WHERE type='cheer' AND ts >= ?",
+                     (today.isoformat(),)).fetchall()
+    return [(r["tg_id"], json.loads(r["data"])) for r in rows]
+
+
+def geng_view(c: sqlite3.Connection, tg_id: int, today: date | None = None) -> list[dict]:
+    """The user's circles, built to motivate: ranking, weekly winner, group progress, cheers.
+
+    Friends see streaks, on-track days and cheers. Never a member's own amounts; the group
+    tabung total is only shown when the circle is big enough to hide who saved what.
+    """
+    today = today or db.today()
+    monday = today - timedelta(days=today.weekday())
+    last_monday = monday - timedelta(days=7)
+    cheers = _cheers_today(c, today)
     out = []
     for g in db.gengs_of(c, tg_id):
-        members = []
-        for m in db.geng_members(c, g["code"]):
-            snap = snapshot(c, m)
-            members.append({"name": m["name"] or "Kawan", "you": m["tg_id"] == tg_id,
-                            "streak": current_streak(c, m["tg_id"]), "under_today": snap.baki_today >= 0})
-        out.append({"code": g["code"], "name": g["name"], "members": members})
+        code = g["code"]
+        members, saved_week = [], 0.0
+        for m in db.geng_members(c, code):
+            snap = snapshot(c, m, today)
+            closed = {r["day"]: r for r in db.closures(c, m["tg_id"])}
+            under = lambda r: r["spent"] <= r["budget"] + 1e-9
+            week_under = sum(1 for d, r in closed.items() if monday.isoformat() <= d < today.isoformat() and under(r))
+            week_under += 1 if snap.baki_today >= 0 else 0
+            last_week = sum(1 for d, r in closed.items()
+                            if last_monday.isoformat() <= d < monday.isoformat() and under(r))
+            saved_week += sum(r["saved"] for d, r in closed.items() if d >= monday.isoformat())
+            if snap.baki_today >= 0:
+                status = "on_track"
+            elif snap.over_today <= 0.2 * max(snap.today_budget, 1):
+                status = "slightly_over"
+            else:
+                status = "over"
+            key = member_key(code, m["tg_id"])
+            members.append({
+                "id": key, "name": m["name"] or "Kawan", "you": m["tg_id"] == tg_id,
+                "streak": current_streak(c, m["tg_id"]), "under_today": snap.baki_today >= 0,
+                "status": status, "week_under": week_under, "week_days": today.weekday() + 1,
+                "last_week": last_week,
+                "cheered": any(f == tg_id and d.get("code") == code and d.get("to") == key for f, d in cheers),
+                "cheers_today": sum(1 for _, d in cheers if d.get("code") == code and d.get("to") == key),
+            })
+        members.sort(key=lambda m: (-m["streak"], -m["week_under"], not m["you"], m["name"].lower()))
+        for i, m in enumerate(members):
+            m["rank"] = i + 1 if m["streak"] > 0 else None
+        best = max(members, key=lambda m: (m["last_week"], m["streak"]), default=None)
+        out.append({
+            "code": code, "name": g["name"], "members": members,
+            "on_track": sum(1 for m in members if m["under_today"]), "total": len(members),
+            "saved_week": round(saved_week, 2) if len(members) >= GROUP_TOTAL_MIN else None,
+            "last_week_winner": best["name"] if best and best["last_week"] > 0 and len(members) > 1 else None,
+        })
     return out
+
+
+def geng_cheer(c: sqlite3.Connection, tg_id: int, code: str, to: str,
+               today: date | None = None) -> tuple[str, sqlite3.Row | None]:
+    """Cheer a friend once a day. Returns (status, friend): ok, already, self or notfound."""
+    today = today or db.today()
+    code = db.normalize_code(code)
+    members = {member_key(code, m["tg_id"]): m for m in db.geng_members(c, code)}
+    if member_key(code, tg_id) not in members or to not in members:
+        return "notfound", None
+    friend = members[to]
+    if friend["tg_id"] == tg_id:
+        return "self", None
+    if any(f == tg_id and d.get("code") == code and d.get("to") == to for f, d in _cheers_today(c, today)):
+        return "already", friend
+    db.log_event(c, tg_id, "cheer", code=code, to=to)
+    return "ok", friend
 
 
 def geng_create_named(c: sqlite3.Connection, tg_id: int, name: str) -> tuple[str, str | None]:
