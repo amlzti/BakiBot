@@ -485,6 +485,15 @@ async function goalModal(){
       await api("/api/goal",{method:"POST",body:{name:m.querySelector("#gn").value,target:t}});closeModal();toast("Goal saved");render()};
   });
 }
+function codeModal(g){
+  const text=`Join my BakiBot circle "${g.name}"! Code: ${g.code}. In the BakiBot Telegram chat, type /geng ${g.code}`;
+  modal("Circle created 🎉",`<p style="margin:4px 0 10px">Share this code with friends. They join by typing <b>/geng ${esc(g.code)}</b> in BakiBot, or on the Geng page.</p>
+   <div style="font-size:34px;font-weight:800;letter-spacing:.18em;text-align:center;padding:14px;border-radius:14px;background:var(--tile);color:var(--navy)" id="thecode">${esc(g.code)}</div>
+   <div class="mrow"><button class="btn" id="copy" type="button">Copy invite</button>${navigator.share?'<button class="btn" id="share" type="button">Share…</button>':""}<button class="btn" data-close="1" type="button">Done</button></div>`,m=>{
+    m.querySelector("#copy").onclick=async()=>{try{await navigator.clipboard.writeText(text);toast("Copied! Paste it to your friends")}catch(e){toast("Code: "+g.code)}};
+    const sh=m.querySelector("#share");if(sh)sh.onclick=()=>navigator.share({text}).catch(()=>{});
+  });
+}
 function deleteModal(){
   modal("Delete all your data?",`<p style="margin:4px 0 0">This removes your plan, expenses and tabung from BakiBot. Changed your mind? You can bring it all back within 7 days: open the bot and send /start.</p>
    <div class="mrow"><button class="btn danger" id="yes" type="button">Yes, delete everything</button><button class="btn" data-close="1" type="button">Keep my data</button></div>`,m=>{
@@ -526,7 +535,10 @@ view.addEventListener("click",async e=>{
   else if(a==="goal")goalModal();
   else if(a==="delete")deleteModal();
   else if(a==="create"){const n=document.getElementById("gname").value.trim();if(!n){document.getElementById("cerr").textContent="Give your circle a name.";return}
-    const r=await api("/api/geng",{method:"POST",body:{action:"create",name:n}});if(r.result==="full"){document.getElementById("cerr").textContent="You can be in up to 10 circles.";return}toast("Circle created. Share the code!");render()}
+    t.disabled=true;let r;
+    try{r=await api("/api/geng",{method:"POST",body:{action:"create",name:n}})}catch(x){t.disabled=false;if(x&&x.gate)throw x;document.getElementById("cerr").textContent="Couldn't create the circle. Try again.";return}
+    if(r.result!=="ok"){await render();const e=document.getElementById("cerr");if(e)e.textContent=r.result==="full"?`You're already in ${r.circles.length} circles (max 10). Leave one first.`:"Couldn't create the circle. Try again.";return}
+    await render();const made=r.circles.find(c=>c.code===r.code)||r.circles[r.circles.length-1];codeModal(made)}
   else if(a==="cheer"){t.disabled=true;
     try{const r=await api("/api/geng",{method:"POST",body:{action:"cheer",code:t.dataset.code,to:t.dataset.to}});
       toast(r.result==="ok"?`Cheer sent to ${t.dataset.name} 👏`:r.result==="already"?"You already cheered them today":"Couldn't send the cheer");render()}

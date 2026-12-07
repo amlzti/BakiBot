@@ -219,3 +219,34 @@ def test_deleted_data_can_be_restored_for_7_days(tmp_path, monkeypatch):
                      recap_time="22:00", first_day=db.today().isoformat(), last_closed=None)
         assert not db.restore_user_data(c, 6)  # a new real plan is never overwritten
         assert db.get_user(c, 6)["daily_aim"] == 9
+
+
+def test_duplicate_circles_from_the_create_bug_are_removed(tmp_path, monkeypatch):
+    from datetime import timedelta
+
+    from bakibot import config, db
+    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "dup.db"))
+    db.init()
+    t0 = db.now()
+
+    def make(code, name, by, minutes, members):
+        with db.connect() as c:
+            c.execute("INSERT INTO gengs VALUES (?,?,?,?)", (code, name, by, (t0 + timedelta(minutes=minutes)).isoformat()))
+            for m in members:
+                c.execute("INSERT INTO geng_members VALUES (?,?,?)", (code, m, t0.isoformat()))
+
+    for i in range(10):  # ten taps on Create
+        make(f"DUP00{i}", "Geng CODEFORCE", 1, i * 0.1, [1])
+    make("LATER1", "Geng CODEFORCE", 1, 60, [1])    # an hour later: on purpose, kept
+    make("FRIEND", "Geng Kolej", 2, 0, [2])
+    make("FRIEN2", "Geng Kolej", 2, 1, [2, 3])      # someone joined it: kept
+    make("SOLO01", "Geng Kolej", 4, 0, [4])         # someone else's circle with the same name: kept
+    for i in range(4):  # another user already tapped Leave on the first two copies
+        make(f"LEFT0{i}", "Geng Rumah", 5, i * 0.1, [] if i < 2 else [5])
+    db.init()  # runs at every start
+    with db.connect() as c:
+        mine = lambda who: sorted(r["code"] for r in c.execute("SELECT code FROM geng_members WHERE tg_id=?", (who,)))
+        assert mine(1) == ["DUP000", "LATER1"]
+        assert mine(5) == ["LEFT02"]  # still in exactly one, not zero
+        assert sorted(r["code"] for r in c.execute("SELECT code FROM gengs WHERE created_by IN (2, 4)")) == \
+            ["FRIEN2", "FRIEND", "SOLO01"]

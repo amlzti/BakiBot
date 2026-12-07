@@ -381,12 +381,12 @@ async def api_geng(request: web.Request) -> web.Response:
     with db.connect() as c:
         user = _user(c, request)
         tg_id = user["tg_id"]
-        result = None
+        result, made, cheer = None, None, None
         if request.method == "POST":
             data = await _body(request)
             action = data.get("action")
             if action == "create":
-                result, _ = service.geng_create_named(c, tg_id, str(data.get("name") or ""))
+                result, made = service.geng_create_named(c, tg_id, str(data.get("name") or ""))
             elif action == "join":
                 result, _ = service.geng_join_code(c, tg_id, str(data.get("code") or ""))
             elif action == "leave":
@@ -395,12 +395,15 @@ async def api_geng(request: web.Request) -> web.Response:
             elif action == "cheer":
                 code = str(data.get("code") or "")
                 result, friend = service.geng_cheer(c, tg_id, code, str(data.get("to") or ""))
+                if result == "ok":
+                    cheer = (code, friend)
         circles = service.geng_view(c, tg_id)
-    if result == "ok" and request.app.get("ptb") is not None:
+    if cheer and request.app.get("ptb") is not None:  # only a cheer messages a friend
         from .bot import notify_cheer
+        code, friend = cheer
         name = next((g["name"] for g in circles if g["code"] == db.normalize_code(code)), "")
         await notify_cheer(request.app["ptb"].bot, user["name"], friend, name, request.app["ptb"])
-    return ok({"result": result, "circles": circles})
+    return ok({"result": result, "circles": circles, **({"code": made} if made else {})})
 
 
 async def index(request: web.Request) -> web.FileResponse:

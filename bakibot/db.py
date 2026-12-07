@@ -149,6 +149,31 @@ def init(path: str | None = None) -> None:
                       " FROM geng GROUP BY code")
             c.execute("INSERT OR IGNORE INTO geng_members SELECT code, tg_id, joined_at FROM geng")
             c.execute("DROP TABLE geng")
+        remove_duplicate_gengs(c)
+
+
+def remove_duplicate_gengs(c: sqlite3.Connection) -> int:
+    """Clean up after a website bug: Create circle made the circle but showed an error, so people
+    tapped again and got copies. A copy is a circle with the same name, by the same person, made
+    within 10 minutes of an earlier one, with only its maker in it. The earliest one they're
+    still in is kept."""
+    rows = c.execute(
+        "SELECT g.code, g.name, g.created_by, g.created_at FROM gengs g"
+        " WHERE (SELECT COUNT(*) FROM geng_members m WHERE m.code=g.code) = 1"
+        "   AND EXISTS (SELECT 1 FROM geng_members m WHERE m.code=g.code AND m.tg_id=g.created_by)"
+        " ORDER BY g.created_by, g.name, g.created_at").fetchall()
+    gone, first = [], {}
+    for r in rows:
+        key = (r["created_by"], r["name"])
+        at = datetime.fromisoformat(r["created_at"])
+        if key in first and (at - first[key]).total_seconds() <= 600:
+            gone.append(r["code"])
+        else:
+            first[key] = at
+    for code in gone:
+        c.execute("DELETE FROM geng_members WHERE code=?", (code,))
+        c.execute("DELETE FROM gengs WHERE code=?", (code,))
+    return len(gone)
 
 
 def now() -> datetime:

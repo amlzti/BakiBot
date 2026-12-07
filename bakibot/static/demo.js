@@ -36,15 +36,15 @@ window.fetch=async(url,opt={})=>{
   if(p==="/api/goal"){S.tabung.goal={name:b.name,target:+b.target};S.home.goal=S.tabung.goal;return J({ok:true})}
   if(p==="/api/settings"){if(m==="POST"){Object.assign(S.settings,{daily_aim:+b.daily_aim,fuel_weekly:+b.fuel_weekly,next_payday:b.next_payday});S.home.snapshot.fuel_limit=+b.fuel_weekly;recompute()}return J(S.settings)}
   if(p==="/api/reminders"&&m==="POST"){S.settings.reminders=[...new Set(b.reminders)].sort();S.settings.recap_time=b.recap_time;return J({reminders:S.settings.reminders,recap_time:b.recap_time})}
-  if(p==="/api/geng"){const G=S.geng;let result=null;if(m==="POST"){
+  if(p==="/api/geng"){const G=S.geng;let result=null,made=null;if(m==="POST"){
       const code=String(b.code||"").toUpperCase();
       if(b.action==="cheer"){const c=G.circles.find(c=>c.code===code),mm=c&&c.members.find(x=>x.id===b.to);
         if(!mm||mm.you)result="notfound";else if(mm.cheered)result="already";else{mm.cheered=true;mm.cheers_today++;result="ok"}}
       else if(b.action==="leave"){G.circles=G.circles.filter(c=>c.code!==code);result="ok"}
-      else if(b.action==="create"){if(G.circles.length>=10)result="full";else{{const ok=S.home.snapshot.baki_today>=0;G.circles.push({code:"BK"+Math.random().toString(36).slice(2,6).toUpperCase(),name:b.name,on_track:ok?1:0,total:1,saved_week:null,last_week_winner:null,members:[{id:"me",name:"Amir",you:true,streak:S.home.streak,under_today:ok,status:ok?"on_track":"over",week_under:ok?1:0,week_days:1,last_week:0,rank:1,cheered:false,cheers_today:0}]})};result="ok"}}
+      else if(b.action==="create"){if(G.circles.length>=10)result="full";else{{const ok=S.home.snapshot.baki_today>=0;G.circles.push({code:made="BK"+Math.random().toString(36).slice(2,6).toUpperCase(),name:b.name,on_track:ok?1:0,total:1,saved_week:null,last_week_winner:null,members:[{id:"me",name:"Amir",you:true,streak:S.home.streak,under_today:ok,status:ok?"on_track":"over",week_under:ok?1:0,week_days:1,last_week:0,rank:1,cheered:false,cheers_today:0}]})};result="ok"}}
       else if(b.action==="join"){const src=code==="K7M2QX"?FX.geng.circles[0]:FX.geng.extra[code];
         if(!src)result="notfound";else if(G.circles.some(c=>c.code===code))result="already";else if(G.circles.length>=10)result="full";else{G.circles.push(JSON.parse(JSON.stringify(src)));result="ok"}}}
-    return J({result,circles:G.circles})}
+    return J({result,circles:G.circles,...(made?{code:made}:{})})}
   if(p==="/api/review"){const r=S.home.review||S.tabung.months.find(x=>x.id===b.id);if(!r)return E(404,"nf");
     if(b.reason&&!r.reason){r.reason=b.reason;r.reason_label=S.home.reasons[b.reason];r.note=b.note||""}
     if(b.carry!=null&&r.carry==null){r.carry=!!b.carry;if(!b.carry){S.home.snapshot.tabung=0;S.tabung.total=0}}

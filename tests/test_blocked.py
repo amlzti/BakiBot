@@ -140,3 +140,39 @@ def test_button_guard_edge_cases():
         assert bot.valid_button(data), data
     for data in ("tx:amt:makan:0", "chk:0.00", "tb:0", "aim:0"):
         assert not bot.valid_button(data), data
+
+
+def test_dashboard_geng_actions_with_the_bot_attached(tmp_path, monkeypatch):
+    """On the real server the website runs with the bot attached. Create and join once crashed there
+    (the circle was made but the page got an error), so every tap made another circle."""
+    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "g.db"))
+    monkeypatch.setattr(config, "BOT_TOKEN", TOKEN)
+
+    async def main():
+        h = await Harness.create(bot.build_app, user_id=61, first_name="Amalia")
+        friend = Harness(h.app, FakeTelegram(user_id=62, first_name="Hana"))
+        friend.errors = h.errors
+        try:
+            _register(61, "Amalia")
+            _register(62, "Hana")
+            async with TestClient(TestServer(build_web(h.app))) as cl:
+                me = {"Authorization": "Bearer " + make_link_token(61, TOKEN)}
+                hana = {"Authorization": "Bearer " + make_link_token(62, TOKEN)}
+                r = await cl.post("/api/geng", headers=me, json={"action": "create", "name": "Geng CODEFORCE"})
+                assert r.status == 200
+                j = await r.json()
+                assert j["result"] == "ok" and len(j["code"]) == 6 and len(j["circles"]) == 1
+                r = await cl.post("/api/geng", headers=hana, json={"action": "join", "code": j["code"]})
+                assert r.status == 200 and (await r.json())["result"] == "ok"
+                circle = (await r.json())["circles"][0]
+                me_id = next(m["id"] for m in circle["members"] if m["name"] == "Amalia")
+                r = await cl.post("/api/geng", headers=hana, json={"action": "cheer", "code": j["code"], "to": me_id})
+                assert (await r.json())["result"] == "ok"
+                assert "Hana cheer you" in h.tg.last_bot()
+                r = await cl.post("/api/geng", headers=hana, json={"action": "leave", "code": j["code"]})
+                assert r.status == 200 and (await r.json())["circles"] == []
+        finally:
+            await h.close()
+        assert not h.errors, h.errors
+
+    run(main())
