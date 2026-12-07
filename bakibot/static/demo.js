@@ -8,6 +8,8 @@ const shiftDays=Math.round((new Date(iso(new Date())+"T00:00:00")-new Date(RAW.h
 const FX=JSON.parse(JSON.stringify(RAW).replace(/\d{4}-\d{2}-\d{2}/g,s=>{const d=new Date(s+"T00:00:00");d.setDate(d.getDate()+shiftDays);return iso(d)}));
 ;
 const S=JSON.parse(JSON.stringify(FX));
+const DEMO_SIMPANAN={total:200,per_cycle:100,cycles:[{cycle_start:(d=>{d.setDate(d.getDate()+1);return iso(d)})(new Date(S.home.review.cycle_end+"T00:00:00")),amount:100},{cycle_start:S.home.review.cycle_start,amount:100}]};
+S.home.simpanan=DEMO_SIMPANAN.total;
 {const wd=(new Date().getDay()+6)%7+1;for(const c of [...S.geng.circles,...Object.values(S.geng.extra)])for(const m of c.members){m.week_days=wd;m.week_under=Math.min(wd,m.under_today?wd:wd-1)}}
 const today=S.history.today;let nid=9000,addedFuel=0;
 const J=x=>Promise.resolve(new Response(JSON.stringify(x),{status:200,headers:{"Content-Type":"application/json"}}));
@@ -32,7 +34,7 @@ window.fetch=async(url,opt={})=>{
     if(t.day===today&&t.category==="minyak")addedFuel-=t.amount;
     if(m==="DELETE")S.history.txns.splice(i,1);else if(b.category)t.category=b.category;
     if(m!=="DELETE"&&t.day===today&&t.category==="minyak")addedFuel+=t.amount;recompute();return J({ok:true})}
-  if(p==="/api/tabung")return J(S.tabung);
+  if(p==="/api/tabung"){const n=S.home.snapshot;return J({...S.tabung,today:{budget:n.today_budget,spent:n.spent_today,left:n.baki_today},plan_saving:100,simpanan:DEMO_SIMPANAN})}
   if(p==="/api/goal"){S.tabung.goal={name:b.name,target:+b.target};S.home.goal=S.tabung.goal;return J({ok:true})}
   if(p==="/api/settings"){if(m==="POST"){Object.assign(S.settings,{daily_aim:+b.daily_aim,fuel_weekly:+b.fuel_weekly,next_payday:b.next_payday});S.home.snapshot.fuel_limit=+b.fuel_weekly;recompute()}return J(S.settings)}
   if(p==="/api/reminders"&&m==="POST"){const L={};for(const x of b.reminders){const t=typeof x==="string"?x:x.time;L[t]=typeof x==="string"?"":(x.label||"").slice(0,24)}

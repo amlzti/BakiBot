@@ -497,6 +497,7 @@ async def _finish_onboarding(update: Update, context: ContextTypes.DEFAULT_TYPE,
                 first_day=today.isoformat(), last_closed=None,
             )
         db.save_user(c, tg.id, **fields)
+        service.set_plan_simpanan(c, tg.id, existing, p["payday_day"], p["saving_aim"], today)
         db.log_event(c, tg.id, "plan_set", aim=aim, suggested=p.get("suggested"),
                      commitment_items=p.get("items") or {}, **{
             k: p[k] for k in ("income", "commitments", "saving_aim", "fuel_weekly", "payday_day")})
@@ -602,7 +603,7 @@ def baki_lines(snap: budget.Snapshot) -> list[str]:
             lines.append(f"Baki minyak minggu ni: <b>{rm(snap.fuel_baki)}</b>")
         else:
             lines.append(f"Minyak minggu ni: <b>terlebih {rm(-snap.fuel_baki)}</b>")
-    lines.append(f"💰 Tabung: <b>{rm(snap.tabung)}</b>")
+    lines.append(f"💰 Tabung Goal: <b>{rm(snap.tabung)}</b>")
     return lines
 
 
@@ -945,10 +946,17 @@ async def cmd_tabung(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             return
         snap = service.snapshot(c, user)
         saved_cycle = sum(a for d, a in db.saved_by_day(c, tg_id).items() if d >= snap.cycle_start)
+        simpanan = db.simpanan_total(c, tg_id)
+    goal = ""
+    if user["goal_target"] > 0:
+        pct = min(100, round(snap.tabung / user["goal_target"] * 100))
+        goal = f" ({pct}% dari goal {esc(user['goal_name'] or 'you')} {rm(user['goal_target'])})"
+    plan = (f"Masuk {rm(user['saving_aim'])} setiap kali duit masuk, ikut plan you."
+            if user["saving_aim"] > 0 else "Plan you takde simpanan. Tukar dalam 📝 Ubah plan.")
     await update.effective_message.reply_text(
-        f"💰 Tabung: <b>{rm(snap.tabung)}</b>\n"
-        f"Simpan dari bajet makan bulan ni: {rm(saved_cycle)}\n\n"
-        "Tabung bertambah bila belanja makan bawah bajet hari tu. "
+        f"🎯 <b>Tabung Goal: {rm(snap.tabung)}</b>{goal}\n"
+        f"Baki bajet makan yang tak dibelanja masuk sini setiap malam. Bulan ni: +{rm(saved_cycle)}\n\n"
+        f"🏦 <b>Tabung Simpanan: {rm(simpanan)}</b>\n{plan}\n\n"
         "Duit sebenar kekal dalam akaun you, ini cuma kiraan.", parse_mode=HTML)
 
 
@@ -1386,7 +1394,7 @@ async def on_tabung_withdraw(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await q.edit_message_reply_markup(None)
     await q.message.reply_text(
         f"💰 {rm(moved)} dari tabung masuk bajet makan.\n"
-        f"Bajet esok: <b>{rm(snap.tomorrow_budget)}/hari</b>\n💰 Tabung: {rm(snap.tabung)}",
+        f"Bajet esok: <b>{rm(snap.tomorrow_budget)}/hari</b>\n💰 Tabung Goal: {rm(snap.tabung)}",
         parse_mode=HTML)
 
 
@@ -1612,7 +1620,7 @@ async def on_allocate(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await q.message.reply_text(
         f"✅ {rm(to_makan)} ke bajet makan, {rm(to_tabung)} ke tabung.\n"
         f"Bajet makan hari ni: <b>{rm(snap.today_budget)}</b> (sebelum ni {rm(info['before'])})\n"
-        f"💰 Tabung: <b>{rm(snap.tabung)}</b>", parse_mode=HTML)
+        f"💰 Tabung Goal: <b>{rm(snap.tabung)}</b>", parse_mode=HTML)
 
 
 # Button safety -----------------------------------------------------------------------------------
@@ -1772,7 +1780,7 @@ def schedule_user(app: Application, user) -> None:
 def review_text(review) -> str:
     start, end = (datetime.fromisoformat(review[k]).date() for k in ("cycle_start", "cycle_end"))
     lines = [f"📅 <b>Bulan lepas dah tamat</b> ({fmt_day(start)} – {fmt_day(end)})",
-             f"💰 Tabung: <b>{rm(review['tabung'])}</b>"]
+             f"💰 Tabung Goal: <b>{rm(review['tabung'])}</b>"]
     target = review["goal_target"]
     name = esc(review["goal_name"]) or "Goal"
     if review["achieved"] == 1:

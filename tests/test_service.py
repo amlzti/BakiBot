@@ -250,3 +250,44 @@ def test_duplicate_circles_from_the_create_bug_are_removed(tmp_path, monkeypatch
         assert mine(5) == ["LEFT02"]  # still in exactly one, not zero
         assert sorted(r["code"] for r in c.execute("SELECT code FROM gengs WHERE created_by IN (2, 4)")) == \
             ["FRIEN2", "FRIEND", "SOLO01"]
+
+
+def test_tabung_simpanan_counts_the_plan_saving_once_per_pay_cycle(tmp_path, monkeypatch):
+    from datetime import date
+
+    from bakibot import config, db, service
+    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "simp.db"))
+    db.init()
+    d = date(2026, 12, 7)
+    with db.connect() as c:
+        db.save_user(c, 5, chat_id=5, name="A", income=900, payday_day=25, commitments=0, saving_aim=50,
+                     fuel_weekly=0, daily_aim=20, floor=10, lunch_time="13:30", dinner_time="20:00",
+                     recap_time="22:00", first_day=d.isoformat(), last_closed=None)
+        service.set_plan_simpanan(c, 5, None, 25, 50, d)            # plan set
+        user = db.get_user(c, 5)
+        for day in (d, date(2026, 12, 20)):                          # same cycle: once only
+            service.snapshot(c, user, day)
+        assert db.simpanan_total(c, 5) == 50
+        service.snapshot(c, user, date(2026, 12, 26))               # money came in on the 25th
+        assert db.simpanan_total(c, 5) == 100
+        assert [r["cycle_start"] for r in db.simpanan_rows(c, 5)] == ["2026-11-25", "2026-12-25"]
+
+        old = db.get_user(c, 5)                                      # re-plan mid-cycle: replaced, not added
+        db.save_user(c, 5, saving_aim=80)
+        service.set_plan_simpanan(c, 5, old, 25, 80, date(2026, 12, 28))
+        assert db.simpanan_total(c, 5) == 130
+
+        old = db.get_user(c, 5)                                      # payday moved: still counted once
+        db.save_user(c, 5, payday_day=1)
+        service.set_plan_simpanan(c, 5, old, 1, 80, date(2026, 12, 28))
+        service.snapshot(c, db.get_user(c, 5), date(2026, 12, 29))
+        assert db.simpanan_total(c, 5) == 130
+
+        db.save_user(c, 5, saving_aim=0)                             # no saving: nothing added
+        service.snapshot(c, db.get_user(c, 5), date(2027, 1, 2))
+        assert db.simpanan_total(c, 5) == 130
+        assert service.snapshot(c, db.get_user(c, 5), date(2027, 1, 2)).tabung >= 0  # Tabung Goal untouched
+
+        db.delete_user_data(c, 5, keep_copy=True)                    # deleted with the rest, and restored
+        assert db.simpanan_total(c, 5) == 0
+        assert db.restore_user_data(c, 5) and db.simpanan_total(c, 5) == 130

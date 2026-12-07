@@ -104,6 +104,12 @@ CREATE TABLE IF NOT EXISTS reviews (
     answered_at TEXT,
     UNIQUE (tg_id, cycle_start)
 );
+CREATE TABLE IF NOT EXISTS simpanan (
+    tg_id INTEGER NOT NULL,
+    cycle_start TEXT NOT NULL,
+    amount REAL NOT NULL,
+    PRIMARY KEY (tg_id, cycle_start)
+);
 CREATE TABLE IF NOT EXISTS trash (
     tg_id INTEGER PRIMARY KEY,
     deleted_at TEXT NOT NULL,
@@ -243,7 +249,7 @@ def save_user(c: sqlite3.Connection, tg_id: int, **fields) -> None:
         c.execute(f"UPDATE users SET {sets} WHERE tg_id=?", (*fields.values(), tg_id))
 
 
-USER_TABLES = ("txns", "incomes", "tabung", "closures", "events", "geng_members", "reviews", "users")
+USER_TABLES = ("txns", "incomes", "tabung", "simpanan", "closures", "events", "geng_members", "reviews", "users")
 TRASH_DAYS = 7  # a deleted account can be brought back for this long, then it's gone for good
 
 
@@ -525,6 +531,23 @@ def update_review(c: sqlite3.Connection, review_id: int, **fields) -> None:
 def reviews(c: sqlite3.Connection, tg_id: int, limit: int = 12) -> list[sqlite3.Row]:
     return c.execute("SELECT * FROM reviews WHERE tg_id=? ORDER BY cycle_start DESC LIMIT ?",
                      (tg_id, limit)).fetchall()
+
+
+# Tabung Simpanan: the saving in their plan, counted once for every pay cycle ----------------
+
+def simpanan_rows(c: sqlite3.Connection, tg_id: int) -> list[sqlite3.Row]:
+    return c.execute("SELECT cycle_start, amount FROM simpanan WHERE tg_id=? ORDER BY cycle_start",
+                     (tg_id,)).fetchall()
+
+
+def simpanan_total(c: sqlite3.Connection, tg_id: int) -> float:
+    row = c.execute("SELECT COALESCE(SUM(amount),0) s FROM simpanan WHERE tg_id=?", (tg_id,)).fetchone()
+    return round(row["s"], 2)
+
+
+def set_simpanan(c: sqlite3.Connection, tg_id: int, cycle_start: date, amount: float) -> None:
+    c.execute("INSERT OR REPLACE INTO simpanan (tg_id, cycle_start, amount) VALUES (?,?,?)",
+              (tg_id, cycle_start.isoformat(), round(amount, 2)))
 
 
 def tabung_before(c: sqlite3.Connection, tg_id: int, day: date) -> float:

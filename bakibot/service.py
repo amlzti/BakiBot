@@ -46,10 +46,34 @@ def close_finished_days(c: sqlite3.Connection, user: sqlite3.Row, today: date) -
     return new
 
 
+def ensure_simpanan(c: sqlite3.Connection, user: sqlite3.Row, today: date) -> None:
+    """Every pay cycle, the saving in their plan goes into the Tabung Simpanan once."""
+    if not user["saving_aim"] or user["saving_aim"] <= 0:
+        return
+    start, _ = budget.cycle_bounds(today, user["payday_day"])
+    if c.execute("SELECT 1 FROM simpanan WHERE tg_id=? AND cycle_start=?",
+                 (user["tg_id"], start.isoformat())).fetchone() is None:
+        db.set_simpanan(c, user["tg_id"], start, user["saving_aim"])
+
+
+def set_plan_simpanan(c: sqlite3.Connection, tg_id: int, old: sqlite3.Row | None, payday_day: int,
+                      saving: float, today: date | None = None) -> None:
+    """A new or changed plan: this cycle's simpanan is the new plan's saving (not added twice)."""
+    today = today or db.today()
+    if old is not None:  # the cycle they were in, by the old payday
+        old_start, _ = budget.cycle_bounds(today, old["payday_day"])
+        c.execute("DELETE FROM simpanan WHERE tg_id=? AND cycle_start>=?", (tg_id, old_start.isoformat()))
+    start, _ = budget.cycle_bounds(today, payday_day)
+    c.execute("DELETE FROM simpanan WHERE tg_id=? AND cycle_start>=?", (tg_id, start.isoformat()))
+    if saving > 0:
+        db.set_simpanan(c, tg_id, start, saving)
+
+
 def snapshot(c: sqlite3.Connection, user: sqlite3.Row, today: date | None = None) -> budget.Snapshot:
     today = today or db.today()
     user = db.get_user(c, user["tg_id"])  # refresh after closures
     close_finished_days(c, user, today)
+    ensure_simpanan(c, user, today)
     user = db.get_user(c, user["tg_id"])
     tg_id = user["tg_id"]
     start, _ = budget.cycle_bounds(today, user["payday_day"])

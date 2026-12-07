@@ -288,7 +288,7 @@ Lepas bayar, tekan 🍛 / ⛽ / 📦 kat bawah 👇
 
 Makan hari ni: terlebih RM2.00 (bajet RM3.00)
 Baki minyak minggu ni: RM10.00
-💰 Tabung: RM0.00
+💰 Tabung Goal: RM0.00
 
 ⚠️ Terlebih sikit hari ni. Jangan risau 🙏 Esok bajet jadi RM2.86/hari supaya cukup sampai 22 Dec.
 
@@ -309,7 +309,7 @@ Baki minyak minggu ni: RM10.00
 
 Baki makan hari ni: RM3.00 (bajet RM3.00)
 Baki minyak minggu ni: RM5.00
-💰 Tabung: RM0.00
+💰 Tabung Goal: RM0.00
 [Tukar 🍛 Makan]  [Tukar 📦 Lain]
 [➕ Tambah lagi]  [↩️ Undo]
 ```
@@ -352,7 +352,7 @@ Baki minyak minggu ni: RM5.00
 
 Baki makan hari ni: RM3.00 (bajet RM3.00)
 Baki minyak minggu ni: RM5.00
-💰 Tabung: RM0.00
+💰 Tabung Goal: RM0.00
 [Tukar 🍛 Makan]  [Tukar ⛽ Minyak]
 [➕ Tambah lagi]  [↩️ Undo]
 ```
@@ -367,7 +367,7 @@ Baki minyak minggu ni: RM5.00
 
 Baki makan hari ni: RM3.00 (bajet RM3.00)
 Baki minyak minggu ni: RM5.00
-💰 Tabung: RM0.00
+💰 Tabung Goal: RM0.00
 ```
 
 **User:** ⌨️ ⛽ Minyak
@@ -391,7 +391,7 @@ Baki minyak minggu ni: RM5.00
 
 Baki makan hari ni: RM3.00 (bajet RM3.00)
 Minyak minggu ni: terlebih RM5.00
-💰 Tabung: RM0.00
+💰 Tabung Goal: RM0.00
 ⛽ Bajet minyak minggu ni dah lebih.
 [Tukar 🍛 Makan]  [Tukar 📦 Lain]
 [➕ Tambah lagi]  [↩️ Undo]
@@ -408,7 +408,7 @@ Minyak minggu ni: terlebih RM5.00
 
 Makan hari ni: terlebih RM9.00 (bajet RM3.00)
 Minyak minggu ni: terlebih RM5.00
-💰 Tabung: RM0.00
+💰 Tabung Goal: RM0.00
 
 ⚠️ Terlebih sikit hari ni. Jangan risau 🙏 Esok bajet jadi RM2.36/hari supaya cukup sampai 22 Dec.
 ⛽ Bajet minyak minggu ni dah lebih.
@@ -424,7 +424,7 @@ Minyak minggu ni: terlebih RM5.00
 
 Makan hari ni: terlebih RM9.00 (bajet RM3.00)
 Minyak minggu ni: terlebih RM25.00
-💰 Tabung: RM0.00
+💰 Tabung Goal: RM0.00
 
 ⚠️ Terlebih sikit hari ni. Jangan risau 🙏 Esok bajet jadi RM2.36/hari supaya cukup sampai 22 Dec.
 ⛽ Bajet minyak minggu ni dah lebih.
@@ -447,7 +447,7 @@ Tak faham 😅 Lepas bayar, tekan 🍛 Makan, ⛽ Minyak atau 📦 Lain kat bawa
 ```
 Makan hari ni: terlebih RM9.00 (bajet RM3.00)
 Minyak minggu ni: terlebih RM25.00
-💰 Tabung: RM0.00
+💰 Tabung Goal: RM0.00
 📅 Payday 22 Dec: 15 hari lagi
 
 ⚠️ Terlebih sikit hari ni. Jangan risau 🙏 Esok bajet jadi RM2.36/hari supaya cukup sampai 22 Dec.
@@ -457,10 +457,13 @@ Minyak minggu ni: terlebih RM25.00
 **User:** ⌨️ 💰 Tabung
 
 ```
-💰 Tabung: RM0.00
-Simpan dari bajet makan bulan ni: RM0.00
+🎯 Tabung Goal: RM0.00
+Baki bajet makan yang tak dibelanja masuk sini setiap malam. Bulan ni: +RM0.00
 
-Tabung bertambah bila belanja makan bawah bajet hari tu. Duit sebenar kekal dalam akaun you, ini cuma kiraan.
+🏦 Tabung Simpanan: RM20.27
+Masuk RM20.27 setiap kali duit masuk, ikut plan you.
+
+Duit sebenar kekal dalam akaun you, ini cuma kiraan.
 ```
 
 
@@ -482,10 +485,10 @@ Tabung bertambah bila belanja makan bawah bajet hari tu. Duit sebenar kekal dala
 
 ```
 Hari ni
-⛽ 17:43 Minyak: RM5.00
-⛽ 17:43 Minyak: RM10.00
-🍛 17:43 nasi lemak: RM12.00
-⛽ 17:43 Minyak: RM20.00
+⛽ 17:53 Minyak: RM5.00
+⛽ 17:53 Minyak: RM10.00
+🍛 17:53 nasi lemak: RM12.00
+⛽ 17:53 Minyak: RM20.00
 ```
 
 **User:** 👆 [↩️ Padam rekod terakhir]
@@ -519,7 +522,7 @@ Padam rekod terakhir: RM20.00 ⛽ Minyak?
 
 Makan hari ni: terlebih RM9.00 (bajet RM3.00)
 Minyak minggu ni: terlebih RM5.00
-💰 Tabung: RM0.00
+💰 Tabung Goal: RM0.00
 ```
 
 
@@ -566,7 +569,7 @@ Hadiah / duit raya: berapa ringgit?
 ```
 ✅ RM50.00 ke bajet makan, RM50.00 ke tabung.
 Bajet makan hari ni: RM6.33 (sebelum ni RM3.00)
-💰 Tabung: RM50.00
+💰 Tabung Goal: RM50.00
 ```
 
 **User:** ⌨️ /duitmasuk
@@ -638,8 +641,8 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit.
 ```
 🎉 Geng Kolej siap!
 
-Kongsi kod ni dengan kawan: BPCJG7
-Dorang taip /geng BPCJG7 dalam bot, atau masuk kod kat website.
+Kongsi kod ni dengan kawan: HUKQJY
+Dorang taip /geng HUKQJY dalam bot, atau masuk kod kat website.
 ```
 
 **User:** ⌨️ /geng
@@ -647,7 +650,7 @@ Dorang taip /geng BPCJG7 dalam bot, atau masuk kod kat website.
 ```
 👥 Geng Jimat
 
-Geng Kolej · kod BPCJG7
+Geng Kolej · kod HUKQJY
 🟩⬜ 1/2 on track hari ni
 
 ▫️ Kawan ✅
@@ -668,7 +671,7 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit you.
 ✏️ (mesej dikemas kini)
 👥 Geng Jimat
 
-Geng Kolej · kod BPCJG7
+Geng Kolej · kod HUKQJY
 🟩⬜ 1/2 on track hari ni
 
 ▫️ Kawan ✅ · 👏1
@@ -690,7 +693,7 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit you.
 ```
 👥 Geng Jimat
 
-Geng Kolej · kod BPCJG7
+Geng Kolej · kod HUKQJY
 🟩⬜ 1/2 on track hari ni
 
 ▫️ Kawan ✅ · 👏1
@@ -761,7 +764,7 @@ Okay, dibatalkan. Plan lama kekal 👍
 ```
 Makan hari ni: terlebih RM5.67 (bajet RM6.33)
 Minyak minggu ni: terlebih RM5.00
-💰 Tabung: RM50.00
+💰 Tabung Goal: RM50.00
 📅 Payday 22 Dec: 15 hari lagi
 
 ⚠️ Terlebih sikit hari ni. Jangan risau 🙏 Esok bajet jadi RM5.93/hari supaya cukup sampai 22 Dec.
@@ -798,7 +801,7 @@ Minyak minggu ni: terlebih RM5.00
 
 Makan hari ni: terlebih RM12.17 (bajet RM6.33)
 Minyak minggu ni: terlebih RM5.00
-💰 Tabung: RM50.00
+💰 Tabung Goal: RM50.00
 
 ⚠️ Terlebih sikit hari ni. Jangan risau 🙏 Esok bajet jadi RM5.46/hari supaya cukup sampai 22 Dec.
 ⛽ Bajet minyak minggu ni dah lebih.
@@ -808,10 +811,10 @@ Minyak minggu ni: terlebih RM5.00
 
 ```
 📊 Ringkasan hari ni
-⛽ 17:43 Minyak: RM5.00
-⛽ 17:43 Minyak: RM10.00
-🍛 17:43 nasi lemak: RM12.00
-🍛 17:43 Makan: RM6.50
+⛽ 17:53 Minyak: RM5.00
+⛽ 17:53 Minyak: RM10.00
+🍛 17:53 nasi lemak: RM12.00
+🍛 17:53 Makan: RM6.50
 
 Makan RM18.50 / RM6.33: terlebih RM12.17
 
@@ -841,7 +844,7 @@ Apa yang lupa?
 
 Makan hari ni: terlebih RM17.17 (bajet RM6.33)
 Minyak minggu ni: terlebih RM5.00
-💰 Tabung: RM50.00
+💰 Tabung Goal: RM50.00
 
 ⚠️ Terlebih sikit hari ni. Jangan risau 🙏 Esok bajet jadi RM5.11/hari supaya cukup sampai 22 Dec.
 ⛽ Bajet minyak minggu ni dah lebih.
@@ -873,7 +876,7 @@ Okay, noted! Esok cuba lagi 💪 Jumpa esok 👋
 ```
 Makan hari ni: terlebih RM17.17 (bajet RM6.33)
 Minyak minggu ni: terlebih RM5.00
-💰 Tabung: RM50.00
+💰 Tabung Goal: RM50.00
 📅 Payday 22 Dec: 15 hari lagi
 
 ⚠️ Terlebih sikit hari ni. Jangan risau 🙏 Esok bajet jadi RM5.11/hari supaya cukup sampai 22 Dec.
@@ -884,20 +887,23 @@ Minyak minggu ni: terlebih RM5.00
 
 ```
 Hari ni
-⛽ 17:43 Minyak: RM5.00
-⛽ 17:43 Minyak: RM10.00
-🍛 17:43 nasi lemak: RM12.00
-🍛 17:43 Makan: RM6.50
-🍛 17:43 Makan: RM5.00
+⛽ 17:53 Minyak: RM5.00
+⛽ 17:53 Minyak: RM10.00
+🍛 17:53 nasi lemak: RM12.00
+🍛 17:53 Makan: RM6.50
+🍛 17:53 Makan: RM5.00
 ```
 
 **User:** ⌨️ /tabung
 
 ```
-💰 Tabung: RM50.00
-Simpan dari bajet makan bulan ni: RM0.00
+🎯 Tabung Goal: RM50.00
+Baki bajet makan yang tak dibelanja masuk sini setiap malam. Bulan ni: +RM0.00
 
-Tabung bertambah bila belanja makan bawah bajet hari tu. Duit sebenar kekal dalam akaun you, ini cuma kiraan.
+🏦 Tabung Simpanan: RM20.27
+Masuk RM20.27 setiap kali duit masuk, ikut plan you.
+
+Duit sebenar kekal dalam akaun you, ini cuma kiraan.
 ```
 
 **User:** ⌨️ /web
@@ -957,7 +963,7 @@ Okay, dibatalkan 👍
 
 Makan hari ni: terlebih RM12.17 (bajet RM6.33)
 Minyak minggu ni: terlebih RM5.00
-💰 Tabung: RM50.00
+💰 Tabung Goal: RM50.00
 ```
 
 
@@ -1070,7 +1076,7 @@ Mantap! 🔥 Streak 10 hari. Jumpa esok 👋
 
 ```
 📅 Bulan lepas dah tamat (23 Oct – 22 Nov)
-💰 Tabung: RM192.50
+💰 Tabung Goal: RM192.50
 🎯 Goal Earphone baru: RM192.50 / RM900.00 (21%), belum capai
 
 Kenapa tak capai bulan ni? Pilih satu. Takpe, ini untuk bantu you plan bulan depan 🙏
@@ -1085,7 +1091,7 @@ Kenapa tak capai bulan ni? Pilih satu. Takpe, ini untuk bantu you plan bulan dep
 ```
 ✏️ (mesej dikemas kini)
 📅 Bulan lepas dah tamat (23 Oct – 22 Nov)
-💰 Tabung: RM192.50
+💰 Tabung Goal: RM192.50
 🎯 Goal Earphone baru: RM192.50 / RM900.00 (21%), belum capai
 
 Kenapa tak capai bulan ni? Pilih satu. Takpe, ini untuk bantu you plan bulan depan 🙏
@@ -1247,7 +1253,7 @@ Feature lain semua dalam ☰ Menu kat bawah.
 ```
 Makan hari ni: terlebih RM12.17 (bajet RM6.33)
 Minyak minggu ni: terlebih RM5.00
-💰 Tabung: RM50.00
+💰 Tabung Goal: RM50.00
 📅 Payday 22 Dec: 15 hari lagi
 
 ⚠️ Terlebih sikit hari ni. Jangan risau 🙏 Esok bajet jadi RM5.46/hari supaya cukup sampai 22 Dec.

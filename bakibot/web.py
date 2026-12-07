@@ -213,12 +213,14 @@ async def api_home(request: web.Request) -> web.Response:
         review = service.ensure_review(c, user)
         snap = service.snapshot(c, user)
         streak = service.current_streak(c, user["tg_id"])
+        simpanan = db.simpanan_total(c, user["tg_id"])
         closed = list(_closed_by_day(c, user["tg_id"]).values())[-7:]
     avg = sum(x["spent"] for x in closed) / len(closed) if closed else 0.0
     runs_out = budget.run_out_day(snap.today, snap.pool_left, avg)
     lasts = runs_out is None or runs_out >= snap.next_payday
     return ok({
         "name": user["name"] or "kawan", "snapshot": _snap_json(snap), "streak": streak,
+        "simpanan": simpanan,
         "goal": {"name": user["goal_name"], "target": user["goal_target"]},
         "review": _review_json(review) if review is not None and service.review_needs(review) else None,
         "reasons": {k: v[1] for k, v in service.REASONS.items()},
@@ -298,8 +300,15 @@ async def api_tabung(request: web.Request) -> web.Response:
         snap = service.snapshot(c, user)
         recent = [{"day": r["day"], "saved": r["saved"]} for r in db.closures(c, user["tg_id"])][-7:][::-1]
         months = [_review_json(r) for r in db.reviews(c, user["tg_id"])]
+        simpanan = [{"cycle_start": r["cycle_start"], "amount": r["amount"]}
+                    for r in db.simpanan_rows(c, user["tg_id"])][::-1]
     return ok({"total": snap.tabung, "goal": {"name": user["goal_name"], "target": user["goal_target"]},
-               "recent": recent, "months": months})
+               "simpanan": {"total": round(sum(r["amount"] for r in simpanan), 2), "per_cycle": user["saving_aim"],
+                            "cycles": simpanan[:6]},
+               "recent": recent, "months": months,
+               # for "how it works", in their own numbers
+               "today": {"budget": snap.today_budget, "spent": snap.spent_today, "left": snap.baki_today},
+               "plan_saving": user["saving_aim"]})
 
 
 async def api_review(request: web.Request) -> web.Response:
@@ -343,6 +352,8 @@ async def api_settings(request: web.Request) -> web.Response:
             except ValueError:
                 raise web.HTTPBadRequest(text='{"error":"payday"}', content_type="application/json")
             db.save_user(c, user["tg_id"], daily_aim=aim, fuel_weekly=fuel, payday_day=payday.day)
+            if payday.day != user["payday_day"]:  # this cycle's simpanan moves with it, not counted twice
+                service.set_plan_simpanan(c, user["tg_id"], user, payday.day, user["saving_aim"])
             db.log_event(c, user["tg_id"], "settings", daily_aim=aim, fuel_weekly=fuel, payday_day=payday.day)
             user = db.get_user(c, user["tg_id"])
         snap = service.snapshot(c, user)
