@@ -100,7 +100,7 @@ Money is personal, so privacy is part of the design:
 
 BakiBot supports **SDG 8** (Decent Work and Economic Growth, through early financial capability), **SDG 4** (Quality Education, learning budgeting by doing), **SDG 12** (Responsible Consumption, making spending visible at the point of purchase) and **SDG 1** (No Poverty, a small savings buffer and a survival floor for food money). It is free and works inside Telegram, so there is no new app to download.
 
-We tested BakiBot with a small group of real students. Because of limited time before the deadline, we recorded data and collected feedback over the first 2 days, looking at food spending, days under the daily limit and savings. The testers are continuing to use BakiBot for 3 more days after submission, and we will use their feedback to keep improving it. With a test this short, we treat the results as an early signal, not proof of long-term change.
+We tested BakiBot with a small group of users. Because of limited time before the deadline, we recorded data and collected feedback over the first 2 days, looking at food spending, days under the daily limit and savings. The testers are continuing to use BakiBot for 3 more days after submission, and we will use their feedback to keep improving it. With a test this short, we treat the results as an early signal, not proof of long-term change.
 
 ## Commands
 
