@@ -48,3 +48,41 @@ def test_demo_page_needs_no_login():
             assert js.status == 200 and "window.fetch" in await js.text()
             assert (await cl.get("/api/home")).status in (401, 403)  # the real API still needs login
     asyncio.run(run())
+
+
+def test_browser_link_stays_alive_while_they_use_bakibot(tmp_path, monkeypatch):
+    """The link lapses only after 30 days with no use of the bot or the website."""
+    import asyncio
+    import time
+    from datetime import timedelta
+
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from bakibot import config, db
+    from bakibot.web import build_web
+
+    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "l.db"))
+    monkeypatch.setattr(config, "BOT_TOKEN", TOKEN)
+    db.init()
+    with db.connect() as c:
+        db.save_user(c, 9, chat_id=9, name="A", income=900, payday_day=25, commitments=0, saving_aim=0,
+                     fuel_weekly=0, daily_aim=20, floor=10, lunch_time="13:30", dinner_time="20:00",
+                     recap_time="22:00", first_day=db.today().isoformat(), last_closed=None)
+    old = make_link_token(9, TOKEN, now=time.time() - 60 * 86400)  # made 60 days ago, "expired" 30 days ago
+
+    def seen(days_ago):
+        with db.connect() as c:
+            db.save_user(c, 9, last_seen=(db.today() - timedelta(days=days_ago)).isoformat())
+
+    async def status():
+        async with TestClient(TestServer(build_web())) as cl:
+            return (await cl.get("/api/home", headers={"Authorization": "Bearer " + old})).status
+
+    seen(2)  # used the bot 2 days ago: the old link still works
+    assert asyncio.run(status()) == 200
+    with db.connect() as c:  # and opening it counts as use
+        assert db.get_user(c, 9)["last_seen"] == db.today().isoformat()
+    seen(45)  # nothing for 45 days: the link has lapsed
+    assert asyncio.run(status()) == 401
+    forged = old[:-2] + ("AA" if old[-2:] != "AA" else "BB")
+    assert read_link_token(forged, TOKEN, last_seen=db.today().isoformat()) is None

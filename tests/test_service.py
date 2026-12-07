@@ -169,3 +169,19 @@ def test_geng_motivation_and_privacy(conn):
 def _txn_for(c, tg_id, day, amount):
     c.execute("INSERT INTO txns (tg_id, ts, day, amount, category, merchant, source)"
               " VALUES (?, ?, ?, ?, 'makan', '', 'text')", (tg_id, day + "T12:00:00+08:00", day, amount))
+
+
+def test_replan_mid_cycle_spreads_todays_money_from_today(conn):
+    """Changing the plan mid-month: the new daily amount holds from today, and money from before
+    the re-plan (extra income, savings) isn't counted again, it's already in 'what I have now'."""
+    user = db.get_user(conn, 1)  # cycle 25 Nov - 24 Dec, first day 1 Dec, aim 20
+    _txn(conn, "2026-12-01", 35)  # overspent before the re-plan
+    db.add_income(conn, 1, 100, "elaun", 100, 0)
+    service.snapshot(conn, user, today=date(2026, 12, 10))  # days before the re-plan get closed
+    db.save_user(conn, 1, daily_aim=8, plan_start="2026-12-10")
+    snap = service.snapshot(conn, db.get_user(conn, 1), today=date(2026, 12, 10))
+    assert snap.today_budget == 8  # not dragged down by the old overspend, not raised by old income
+    assert snap.days_left == 15 and round(snap.pool_left, 2) == 120
+    _txn(conn, "2026-12-10", 5)
+    nxt = service.snapshot(conn, db.get_user(conn, 1), today=date(2026, 12, 11))
+    assert nxt.today_budget == 8  # under budget yesterday: the RM3 left went to the tabung

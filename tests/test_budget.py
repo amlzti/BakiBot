@@ -10,10 +10,13 @@ def test_cycle_bounds_clamps_short_months():
 
 
 def test_suggest_plan():
-    s = budget.suggest_plan(1200, 300, 100, 40)
-    assert s.fuel_month == 160
+    s = budget.suggest_plan(1200, 300, 100, 40, days=28)
+    assert s.fuel_month == 160  # 4 weeks
     assert s.left_for_makan == 640
-    assert round(s.daily_makan, 2) == 21.33
+    assert round(s.daily_makan, 2) == 22.86
+    s = budget.suggest_plan(300, 80, 50, 10, days=15)  # joined mid-month, 15 days to payday
+    assert s.fuel_month == 21.43 and s.left_for_makan == 148.57
+    assert round(s.daily_makan, 2) == 9.9
 
 
 def test_snapshot_on_track():

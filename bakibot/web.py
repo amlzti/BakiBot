@@ -14,7 +14,7 @@ import logging
 import math
 import re
 import time as _time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl
 
@@ -61,39 +61,68 @@ def make_link_token(tg_id: int, bot_token: str, days: int = LINK_DAYS, now: floa
     return base64.urlsafe_b64encode(f"{payload}.{sig}".encode()).decode().rstrip("=")
 
 
-def read_link_token(token: str, bot_token: str, now: float | None = None) -> int | None:
+def _parse_link_token(token: str, bot_token: str) -> tuple[int, int] | None:
+    """(tg_id, expiry) when the signature is good, whether or not it has expired."""
     try:
         raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)).decode()
         tg_id, exp, sig = raw.split(".")
-    except (ValueError, UnicodeDecodeError):
+        good = hmac.new(_link_key(bot_token), f"{tg_id}.{exp}".encode(), hashlib.sha256).hexdigest()[:32]
+        if not hmac.compare_digest(good, sig):
+            return None
+        return int(tg_id), int(exp)
+    except (ValueError, UnicodeDecodeError, TypeError):
         return None
-    good = hmac.new(_link_key(bot_token), f"{tg_id}.{exp}".encode(), hashlib.sha256).hexdigest()[:32]
-    if not hmac.compare_digest(good, sig) or int(exp) < (_time.time() if now is None else now):
+
+
+def read_link_token(token: str, bot_token: str, now: float | None = None,
+                    last_seen: str | None = None) -> int | None:
+    """A browser link stays good while they keep using BakiBot: it only lapses after
+    LINK_DAYS days with no use of the bot or the website."""
+    parsed = _parse_link_token(token, bot_token)
+    if parsed is None:
         return None
-    return int(tg_id)
+    tg_id, exp = parsed
+    now = _time.time() if now is None else now
+    if exp >= now:
+        return tg_id
+    if last_seen:
+        seen = datetime.strptime(last_seen, "%Y-%m-%d").replace(tzinfo=config.TZ).timestamp()
+        if now - seen <= (LINK_DAYS + 1) * 86400:  # +1: last_seen is a day, not a moment
+            return tg_id
+    return None
 
 
 def login_url(tg_id: int) -> str:
     return f"{config.WEB_URL.rstrip('/')}/?t={make_link_token(tg_id, config.BOT_TOKEN)}"
 
 
-def _user_id(request: web.Request) -> int:
+def _user_id(request: web.Request, c=None) -> int:
     init_data = request.headers.get("X-Init-Data", "")
     auth = request.headers.get("Authorization", "")
     tg_id = None
     if init_data:
         tg_id = verify_init_data(init_data, config.BOT_TOKEN)
     elif auth.startswith("Bearer "):
-        tg_id = read_link_token(auth[7:], config.BOT_TOKEN)
+        parsed = _parse_link_token(auth[7:], config.BOT_TOKEN)
+        user = db.get_user(c, parsed[0]) if parsed and c is not None else None
+        tg_id = read_link_token(auth[7:], config.BOT_TOKEN, last_seen=user["last_seen"] if user else None)
     if tg_id is None:
         raise web.HTTPUnauthorized(text=json.dumps({"error": "login"}), content_type="application/json")
     return tg_id
 
 
 def _user(c, request: web.Request):
-    user = db.get_user(c, _user_id(request))
+    user = db.get_user(c, _user_id(request, c))
     if user is None:
         raise web.HTTPForbidden(text=json.dumps({"error": "not_registered"}), content_type="application/json")
+    db.touch(c, user["tg_id"])
+    if user["paused"]:  # opening the dashboard counts as coming back: reminders on again
+        db.save_user(c, user["tg_id"], paused=0)
+        db.log_event(c, user["tg_id"], "resumed", source="web")
+        user = db.get_user(c, user["tg_id"])
+        if request.app.get("ptb") is not None:
+            from .bot import schedule_user
+            schedule_user(request.app["ptb"], user)
     return user
 
 
@@ -370,7 +399,7 @@ async def api_geng(request: web.Request) -> web.Response:
     if result == "ok" and request.app.get("ptb") is not None:
         from .bot import notify_cheer
         name = next((g["name"] for g in circles if g["code"] == db.normalize_code(code)), "")
-        await notify_cheer(request.app["ptb"].bot, user["name"], friend, name)
+        await notify_cheer(request.app["ptb"].bot, user["name"], friend, name, request.app["ptb"])
     return ok({"result": result, "circles": circles})
 
 

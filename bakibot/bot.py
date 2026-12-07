@@ -3,18 +3,21 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import logging
 import re
 import warnings
 from collections import Counter
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from telegram import InlineKeyboardButton as Btn
 from telegram import InlineKeyboardMarkup as Kb
 from telegram import ForceReply, KeyboardButton, MenuButtonWebApp, ReplyKeyboardMarkup, Update, WebAppInfo
-from telegram.constants import ChatAction, ParseMode
+from telegram.constants import ChatMemberStatus, ParseMode
+from telegram.error import Forbidden
 from telegram.ext import (
-    Application, ApplicationHandlerStop, CallbackQueryHandler, CommandHandler, ContextTypes,
+    Application, ApplicationHandlerStop, CallbackQueryHandler, ChatMemberHandler, CommandHandler, ContextTypes,
+    TypeHandler,
     ConversationHandler, MessageHandler, filters,
 )
 
@@ -59,8 +62,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         await msg.reply_text(
             "📝 <b>Ubah plan bulanan</b>: 5 soalan. Plan lama kekal sampai you habis jawab "
             "(/batal untuk berhenti).\n\n"
-            f"<b>1/5</b> Berapa duit masuk sebulan sekarang? (plan lama: {rm(existing['income'])})\n"
-            "Contoh: <code>1200</code>",
+            "<b>1/5</b> Berapa duit you <b>ada sekarang</b> untuk guna sampai duit masuk seterusnya?\n"
+            "Contoh: <code>600</code>",
             parse_mode=HTML)
         return ASK_INCOME
     await msg.reply_text(
@@ -77,8 +80,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
 START_KB = Kb([[Btn("🧪 Cuba demo dulu", callback_data="st:demo")],
                [Btn("📝 Set plan sebenar", callback_data="st:real")]])
-FIRST_QUESTION = ("<b>1/5</b> Berapa duit masuk sebulan? Elaun, PTPTN, part-time, semua sekali.\n"
-                  "Contoh: <code>1200</code>")
+FIRST_QUESTION = ("<b>1/5</b> Berapa duit you <b>ada sekarang</b> untuk guna sampai duit masuk seterusnya?\n"
+                  "Kira duit dalam akaun & tangan (elaun/gaji yang dah masuk, semua sekali).\n"
+                  "Contoh: <code>600</code>")
 
 
 async def got_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -121,9 +125,18 @@ async def got_income(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         return ASK_INCOME
     context.user_data["plan"]["income"] = value
     await update.message.reply_text(
-        f"✅ Duit masuk: <b>{rm(value)}</b> sebulan\n\n"
-        "<b>2/5</b> Duit masuk hari bulan berapa? (1–31)\nContoh: <code>25</code>", parse_mode=HTML)
+        f"✅ Duit ada sekarang: <b>{rm(value)}</b>\n\n"
+        "<b>2/5</b> Duit masuk <b>seterusnya</b> hari bulan berapa? (1–31)\n"
+        "Saya bahagi duit you ikut hari yang betul-betul tinggal sampai tarikh tu.\n"
+        "Contoh: <code>25</code>", parse_mode=HTML)
     return ASK_PAYDAY
+
+
+def days_until_payday(payday_day: int, today: date | None = None) -> tuple[int, date]:
+    """Days from today until the next payday (today counts), and that date."""
+    today = today or db.today()
+    _, nxt = budget.cycle_bounds(today, payday_day)
+    return (nxt - today).days, nxt
 
 
 async def got_payday(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -132,11 +145,14 @@ async def got_payday(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         await update.message.reply_text("Taip hari bulan, 1 hingga 31. Contoh: 25")
         return ASK_PAYDAY
     p = context.user_data["plan"]
-    p.update(payday_day=int(text), items={}, waiting=None, commitments=0.0)
+    days, nxt = days_until_payday(int(text))
+    p.update(payday_day=int(text), days=days, items={}, waiting=None, commitments=0.0)
     await update.message.reply_text(
-        f"<b>3/5</b> Apa komitmen bulanan you? Tekan satu-satu, lepas tu tekan <b>Siap</b>.\n"
-        f"Duit masuk: <b>{rm(p['income'])}</b>. Saya tunjuk baki lepas setiap komitmen.\n"
-        "Tiada komitmen? Tekan Siap terus.",
+        f"✅ Duit masuk seterusnya: <b>{fmt_day(nxt)}</b>, <b>{days} hari</b> lagi\n\n"
+        f"<b>3/5</b> Ada komitmen yang <b>masih kena bayar</b> sebelum {fmt_day(nxt)}? "
+        "Tekan satu-satu, lepas tu tekan <b>Siap</b>.\n"
+        f"Duit ada: <b>{rm(p['income'])}</b>. Saya tunjuk baki lepas setiap komitmen.\n"
+        "Dah bayar semua / tiada? Tekan Siap terus.",
         parse_mode=HTML, reply_markup=commit_kb({}))
     return ASK_COMMIT
 
@@ -170,21 +186,22 @@ def commit_summary(p: dict) -> str:
     baki = f"\nBaki lepas komitmen: <b>{rm(_baki_after_commit(p))}</b>"
     if not items:
         return ("Tiada komitmen." if not p.get("commitments") else
-                f"Komitmen you: <b>{rm(p['commitments'])}</b> sebulan") + baki
+                f"Komitmen you: <b>{rm(p['commitments'])}</b> sebelum duit masuk") + baki
     parts = " · ".join(f"{COMMITMENTS[k]} {money_label(v)}" for k, v in items.items())
-    return f"Komitmen you: <b>{rm(sum(items.values()))}</b> sebulan\n{parts}{baki}"
+    return f"Komitmen you: <b>{rm(sum(items.values()))}</b> sebelum duit masuk\n{parts}{baki}"
 
 
 def balance_line(p: dict) -> str:
-    return (f"Duit masuk {rm(p['income'])} − komitmen {rm(p.get('commitments', 0.0))} = "
+    return (f"Duit ada {rm(p['income'])} − komitmen {rm(p.get('commitments', 0.0))} = "
             f"baki <b>{rm(_baki_after_commit(p))}</b>")
 
 
 async def _ask_save(message, p: dict) -> int:
     await message.reply_text(
-        f"<b>4/5</b> Nak simpan berapa sebulan?\n"
+        f"<b>4/5</b> Nak simpan berapa sebelum duit masuk seterusnya ({p['days']} hari)?\n"
         f"Baki sekarang: <b>{rm(_baki_after_commit(p))}</b>, simpanan kena kurang dari ni "
-        "supaya ada duit untuk makan.\nContoh: <code>100</code> (0 kalau tak pasti)",
+        "supaya ada duit untuk makan.\n" + food_first_hint(p, _baki_after_commit(p), "simpanan + minyak") +
+        "Contoh: <code>100</code> (0 kalau tak pasti)",
         parse_mode=HTML)
     return ASK_SAVE
 
@@ -205,9 +222,9 @@ async def got_commit_button(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     room = rm(p["income"] - sum(v for k, v in p["items"].items() if k != key))
     if key == "total":
         await q.message.reply_text(
-            f"Taip total komitmen sebulan (kena bawah {room}). Contoh: <code>300</code>", parse_mode=HTML)
+            f"Taip total komitmen yang masih kena bayar sebelum duit masuk (kena bawah {room}). Contoh: <code>300</code>", parse_mode=HTML)
     else:
-        await q.message.reply_text(f"{COMMITMENTS[key]}: berapa sebulan? (baki boleh guna {room})")
+        await q.message.reply_text(f"{COMMITMENTS[key]}: berapa lagi kena bayar sebelum duit masuk? (baki boleh guna {room})")
     return ASK_COMMIT
 
 
@@ -228,10 +245,10 @@ async def got_commit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         room = round(p["income"] - others, 2)
         await update.message.reply_text(
             f"❌ {label} {rm(value)} terlalu tinggi.\n"
-            f"Total komitmen jadi <b>{rm(new_total)}</b>, lebih dari duit masuk <b>{rm(p['income'])}</b>.\n"
+            f"Total komitmen jadi <b>{rm(new_total)}</b>, lebih dari duit you ada <b>{rm(p['income'])}</b>.\n"
             f"Baki yang tinggal untuk ni: <b>{rm(room)}</b> je, dan kena tinggal sikit untuk makan.\n\n"
             f"Taip semula jumlah yang betul (0 untuk buang).\n"
-            "Salah taip duit masuk? Taip /plan untuk mula semula.",
+            "Salah taip duit yang ada? Taip /plan untuk mula semula.",
             parse_mode=HTML)
         p["waiting"] = key if key is not None else "total"
         return ASK_COMMIT
@@ -268,10 +285,11 @@ async def got_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     p["saving_aim"] = value
     left = _baki_after_save(p)
     await update.message.reply_text(
-        f"✅ Simpan {rm(value)} sebulan\n"
-        f"Baki untuk makan & minyak: <b>{rm(left)}</b>\n\n"
+        f"✅ Simpan {rm(value)}\n"
+        f"Baki untuk makan & minyak: <b>{rm(left)}</b> untuk {p['days']} hari\n\n"
         "<b>5/5</b> Bajet minyak <b>seminggu</b>?\n"
-        f"Kena bawah {rm(left / budget.FUEL_WEEKS_PER_MONTH)} seminggu supaya ada duit makan.\n"
+        f"Kena bawah {rm(_max_fuel_weekly(left, p['days']))} seminggu supaya ada duit makan.\n"
+        + food_first_hint(p, left, "minyak") +
         "Contoh: <code>40</code> (0 kalau tiada kenderaan)",
         parse_mode=HTML)
     return ASK_FUEL
@@ -282,33 +300,136 @@ async def got_fuel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if value is None:
         return ASK_FUEL
     p = context.user_data["plan"]
-    left = _baki_after_save(p)
-    if value * budget.FUEL_WEEKS_PER_MONTH >= left:
+    left, days = _baki_after_save(p), p["days"]
+    fuel = budget.fuel_for_days(value, days)
+    if fuel >= left:
         await update.message.reply_text(
-            f"❌ Minyak {rm(value)} × 4 minggu = {rm(value * budget.FUEL_WEEKS_PER_MONTH)}, "
+            f"❌ Minyak {rm(value)}/minggu × {days} hari = {rm(fuel)}, "
             f"habis semua baki <b>{rm(left)}</b> dan tak tinggal duit makan.\n\n"
-            f"Taip semula bajet minyak seminggu, kurang dari {rm(left / budget.FUEL_WEEKS_PER_MONTH)}.",
+            f"Taip semula bajet minyak seminggu, kurang dari {rm(_max_fuel_weekly(left, days))}.",
             parse_mode=HTML)
         return ASK_FUEL
     p["fuel_weekly"] = value
-    s = budget.suggest_plan(p["income"], p["commitments"], p["saving_aim"], p["fuel_weekly"])
-    p["suggested"] = round(s.daily_makan, 2)
+    return await _show_plan(update.effective_message, p)
+
+
+async def _show_plan(message, p: dict) -> int:
+    days = p["days"]
+    s = budget.suggest_plan(p["income"], p["commitments"], p["saving_aim"], p["fuel_weekly"], days)
+    sug = _round_down(s.daily_makan)
+    p["suggested"] = sug
+    p["food_left"] = s.left_for_makan
     lines = [
         "📋 <b>Plan you</b>",
-        f"Duit masuk: {rm(s.income)}",
+        f"Duit ada sekarang: {rm(s.income)}",
         f"− Komitmen: {rm(s.commitments)}",
         f"− Simpanan: {rm(s.saving_aim)}",
-        f"− Minyak ({rm(p['fuel_weekly'])} × 4): {rm(s.fuel_month)}",
+        f"− Minyak ({rm(p['fuel_weekly'])}/minggu × {days} hari): {rm(s.fuel_month)}",
         f"= Untuk makan: <b>{rm(s.left_for_makan)}</b>",
         "",
+        f"➗ {days} hari sampai duit masuk = cadangan <b>{rm(sug)}/hari</b>",
     ]
-    sug = s.daily_makan
-    lines.append(f"➗ 30 hari = cadangan <b>{rm(sug)}/hari</b>")
-    lines.append("\nNak guna berapa sehari? Pilih atau taip sendiri.")
-    options = sorted({max(1, int(sug)), max(1, int(sug) - 2), max(1, int(sug) - 5)}, reverse=True)
-    kb = Kb([[Btn(f"RM{o}", callback_data=f"aim:{o}") for o in options]])
-    await update.message.reply_text("\n".join(lines), parse_mode=HTML, reply_markup=kb)
+    rows = []
+    fix = food_first(p) if sug < MIN_FOOD else None
+    if fix:
+        lines += ["", f"⚠️ <b>{rm(sug)}/hari tak cukup untuk makan.</b> Makan kena didahulukan, "
+                  "simpanan & minyak boleh dikurangkan dulu.", "", "Cadangan saya (makan dulu):"]
+        if fix["saving_aim"] != p["saving_aim"]:
+            lines.append(f"• Simpanan {rm(p['saving_aim'])} → <b>{rm(fix['saving_aim'])}</b>")
+        if fix["fuel_weekly"] != p["fuel_weekly"]:
+            lines.append(f"• Minyak {rm(p['fuel_weekly'])} → <b>{rm(fix['fuel_weekly'])}</b>/minggu "
+                         "(separuh je paling banyak, sebab you masih perlu bergerak)")
+        lines.append(f"= Makan jadi <b>{rm(fix['daily'])}/hari</b>")
+        if fix["daily"] < MIN_FOOD:
+            lines.append(f"\nWalaupun lepas ubah ni, makan masih bawah {rm(MIN_FOOD)}/hari: komitmen "
+                         "ambil sebahagian besar duit. Cuba semak komitmen yang boleh tangguh "
+                         "(taip /plan), atau rekod duit tambahan nanti dengan /duitmasuk.")
+        rows += [[Btn(f"✅ Guna cadangan: makan {money_label(fix['daily'])}/hari", callback_data="fix:food")],
+                 [Btn("✏️ Ubah simpanan & minyak sendiri", callback_data="fix:redo")]]
+        lines.append(f"\nAtau kekal plan asal: pilih atau taip bajet sehari (maksimum {rm(sug)}).")
+    elif sug < MIN_FOOD:
+        lines.append(f"\n⚠️ <b>{rm(sug)}/hari tak cukup untuk makan</b>, dan tiada simpanan atau minyak "
+                     "untuk dikurangkan. Semak komitmen yang boleh tangguh (taip /plan), atau rekod duit "
+                     "tambahan nanti dengan /duitmasuk.")
+        lines.append("\nNak guna berapa sehari? Pilih atau taip sendiri (tak boleh lebih dari cadangan).")
+    else:
+        lines.append("\nNak guna berapa sehari? Pilih atau taip sendiri (tak boleh lebih dari cadangan).")
+    if sug > 0:
+        rows.append([Btn(money_label(o), callback_data=f"aim:{num(o)}") for o in aim_options(sug)])
+    await message.reply_text("\n".join(lines), parse_mode=HTML, reply_markup=Kb(rows) if rows else None)
     return ASK_AIM
+
+
+MIN_FOOD = 10.0  # a food budget a day below this isn't realistic, so food comes before saving and fuel
+
+
+def _ceil_cent(x: float) -> float:
+    return math.ceil(round(x * 100, 6)) / 100
+
+
+def food_first(p: dict) -> dict | None:
+    """Cut saving first, then up to half the fuel, until food reaches MIN_FOOD a day.
+
+    None when there's nothing to cut."""
+    days = p["days"]
+    s = budget.suggest_plan(p["income"], p["commitments"], p["saving_aim"], p["fuel_weekly"], days)
+    need = _ceil_cent(MIN_FOOD * days - s.left_for_makan)
+    if need <= 0 or (p["saving_aim"] <= 0 and p["fuel_weekly"] <= 0):
+        return None
+    cut_save = min(p["saving_aim"], need)
+    saving = round(p["saving_aim"] - cut_save, 2)
+    need = round(need - cut_save, 2)
+    fuel_weekly = p["fuel_weekly"]
+    if need > 0 and fuel_weekly > 0:
+        fuel_total = budget.fuel_for_days(fuel_weekly, days)
+        keep = max(fuel_total / 2, fuel_total - need)
+        fuel_weekly = max(_ceil_cent(fuel_weekly / 2), _round_down(keep / days * 7))
+    new = budget.suggest_plan(p["income"], p["commitments"], saving, fuel_weekly, days)
+    return {"saving_aim": saving, "fuel_weekly": fuel_weekly, "daily": _round_down(new.daily_makan)}
+
+
+def food_first_hint(p: dict, room: float, what: str) -> str:
+    food = MIN_FOOD * p["days"]
+    if room - food <= 0:
+        return (f"💡 Makan paling kurang {rm(MIN_FOOD)}/hari × {p['days']} hari = {rm(food)}, dan baki dah "
+                f"kurang dari tu: "
+                + ("elok simpanan 0 dulu.\n" if what != "minyak" else "jadi minyak sikit yang boleh je.\n"))
+    return (f"💡 Supaya makan cukup ({rm(MIN_FOOD)}/hari), {what} elok tak lebih {rm(room - food)}"
+            + (f" (≈ {rm(_round_down((room - food) / p['days'] * 7))}/minggu)" if what == "minyak" else "")
+            + ".\n")
+
+
+async def got_fix(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    q = update.callback_query
+    p = context.user_data.get("plan", {})
+    fix = food_first(p) if "fuel_weekly" in p else None
+    if fix is None:
+        await q.answer("Butang ni dah lama. Taip bajet makan sehari 🙂")
+        return ASK_AIM
+    await q.answer()
+    await q.edit_message_reply_markup(None)
+    if q.data == "fix:redo":
+        return await _ask_save(q.message, p)
+    p.update(saving_aim=fix["saving_aim"], fuel_weekly=fix["fuel_weekly"])
+    return await _show_plan(q.message, p)
+
+
+def _round_down(x: float) -> float:
+    """Cents, rounded down, so a suggested amount never goes over the money left."""
+    return int(x * 100 + 1e-6) / 100
+
+
+def _max_fuel_weekly(left: float, days: int) -> float:
+    return _round_down(left / days * 7)
+
+
+def aim_options(sug: float) -> list[float]:
+    """Up to three daily amounts to pick from, none above the suggestion."""
+    opts = {sug}
+    for cut in (0, 2, 5):
+        if int(sug) - cut >= 1:
+            opts.add(float(int(sug) - cut))
+    return sorted(opts, reverse=True)[:3]
 
 
 async def got_aim_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -318,10 +439,11 @@ async def got_aim_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
         return ASK_AIM
     p = context.user_data.get("plan", {})
     sug = p.get("suggested")
+    days = p.get("days", 30)
     if sug is not None and value > sug + 0.005:
         await update.message.reply_text(
-            f"❌ {rm(value)}/hari × 30 = {rm(value * 30)}, lebih dari duit makan you "
-            f"<b>{rm(sug * 30)}</b> sebulan.\n\nTaip semula, maksimum <b>{rm(sug)}</b>/hari.",
+            f"❌ {rm(value)}/hari × {days} hari = {rm(value * days)}, lebih dari duit makan you "
+            f"<b>{rm(p.get('food_left', sug * days))}</b>.\n\nTaip semula, maksimum <b>{rm(sug)}</b>/hari.",
             parse_mode=HTML)
         return ASK_AIM
     return await _finish_onboarding(update, context, value)
@@ -331,7 +453,7 @@ async def got_aim_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     q = update.callback_query
     value = float(q.data.split(":")[1])
     sug = context.user_data.get("plan", {}).get("suggested")
-    if sug is None or value > sug + 1:  # an old button from another plan
+    if sug is None or value > sug + 0.005:  # an old button from another plan
         await q.answer("Butang ni dah lama. Taip bajet makan sehari 🙂")
         return ASK_AIM
     await q.answer()
@@ -344,14 +466,17 @@ async def _finish_onboarding(update: Update, context: ContextTypes.DEFAULT_TYPE,
     chat_id = update.effective_chat.id
     with db.connect() as c:
         existing = db.get_user(c, tg.id)
+        if existing is not None:
+            service.snapshot(c, existing)  # close the days before today under the old plan
         fields = dict(
             chat_id=chat_id, name=tg.first_name or "", income=p["income"],
             payday_day=p["payday_day"], commitments=p["commitments"],
             commitment_items=json.dumps(p.get("items") or {}),
             saving_aim=p["saving_aim"], fuel_weekly=p["fuel_weekly"], daily_aim=aim,
         )
+        today = db.today()
+        fields["plan_start"] = today.isoformat()  # the money they have now is spread from today
         if existing is None:
-            today = db.today()
             fields.update(
                 floor=config.DEFAULT_FLOOR,
                 lunch_time=config.DEFAULT_LUNCH.strftime("%H:%M"),
@@ -365,11 +490,15 @@ async def _finish_onboarding(update: Update, context: ContextTypes.DEFAULT_TYPE,
             k: p[k] for k in ("income", "commitments", "saving_aim", "fuel_weekly", "payday_day")})
         user = db.get_user(c, tg.id)
     schedule_user(context.application, user)
-    saved_extra = max(0.0, (p.get("suggested", aim) - aim) * 30)
-    extra = f"\n💡 Bawah cadangan, jadi lebih kurang <b>{rm(saved_extra)}</b> extra boleh masuk tabung sebulan." if saved_extra >= 1 else ""
+    days = p.get("days", 30)
+    saved_extra = max(0.0, p.get("food_left", p.get("suggested", aim) * days) - aim * days)
+    extra = (f"\n💡 Bawah cadangan, jadi lebih kurang <b>{rm(saved_extra)}</b> extra boleh masuk tabung "
+             f"sebelum duit masuk." if saved_extra >= 1 else "")
     await update.effective_message.reply_text(
         f"✅ Siap! Bajet makan <b>{rm(aim)}/hari</b>, minyak <b>{rm(p['fuel_weekly'])}/minggu</b>.{extra}\n\n"
         + usage_text(user), parse_mode=HTML, reply_markup=LOG_KB)
+    if existing is None:
+        await send_dashboard_intro(update.effective_message, tg.id)
     context.user_data.pop("plan", None)
     return ConversationHandler.END
 
@@ -808,19 +937,48 @@ async def on_delete(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await q.edit_message_text("Semua data dipadam. Taip /start kalau nak guna semula.")
 
 
+def dashboard_kb(tg_id: int) -> Kb:
+    from .web import login_url
+    return Kb([
+        [Btn("📊 Buka dashboard", web_app=WebAppInfo(url=config.WEB_URL))],
+        [Btn("🌐 Buka di browser / laptop", url=login_url(tg_id))],
+    ])
+
+
+DASHBOARD_FEATURES = (
+    "• 🏠 Baki hari ni & berapa hari lagi sampai duit masuk\n"
+    "• 📈 Graf belanja: makan, minyak, lain, ikut hari & minggu\n"
+    "• 📜 Sejarah semua belanja (boleh edit / padam)\n"
+    "• 🐷 Tabung & 👥 Geng Jimat\n"
+    "• ⏰ Setting: tukar bajet makan, minyak & masa peringatan"
+)
+
+
+async def send_dashboard_intro(message, tg_id: int) -> None:
+    """Right after the first plan, so they know the full view exists. Telegram is for quick logging."""
+    if not config.WEB_URL:
+        return
+    from .web import LINK_DAYS
+    await message.reply_text(
+        "📊 <b>Satu lagi: you ada dashboard sendiri!</b>\n\n"
+        "Telegram untuk rekod cepat. Dashboard untuk tengok gambaran penuh:\n"
+        f"{DASHBOARD_FEATURES}\n\n"
+        "Buka bila-bila: butang <b>Dashboard</b> tepi kotak taip, <b>☰ Menu</b>, atau taip /web.\n"
+        f"<i>Link browser tu peribadi, jangan kongsi ya. Ia kekal aktif selagi you guna BakiBot; "
+        f"tamat kalau tak guna langsung {LINK_DAYS} hari.</i>",
+        parse_mode=HTML, reply_markup=dashboard_kb(tg_id))
+
+
 async def cmd_web(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not config.WEB_URL:
         await update.effective_message.reply_text("🌐 Web dashboard akan datang tak lama lagi!")
         return
-    from .web import LINK_DAYS, login_url
-    kb = Kb([
-        [Btn("📊 Buka dashboard", web_app=WebAppInfo(url=config.WEB_URL))],
-        [Btn("🌐 Buka di browser / laptop", url=login_url(update.effective_user.id))],
-    ])
+    from .web import LINK_DAYS
     await update.effective_message.reply_text(
-        "📊 Dashboard BakiBot\n\nButang pertama buka terus dalam Telegram. "
-        f"Butang kedua untuk browser biasa; link tu peribadi dan sah {LINK_DAYS} hari, jangan kongsi ya.",
-        reply_markup=kb)
+        f"📊 <b>Dashboard BakiBot</b>\n{DASHBOARD_FEATURES}\n\nButang pertama buka terus dalam Telegram. "
+        "Butang kedua untuk browser biasa; link tu peribadi, jangan kongsi ya. "
+        f"Ia kekal aktif selagi you guna BakiBot, dan tamat kalau tak guna langsung {LINK_DAYS} hari.",
+        parse_mode=HTML, reply_markup=dashboard_kb(update.effective_user.id))
 
 
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -931,7 +1089,7 @@ def geng_kb(circles: list[dict]) -> Kb:
     return Kb(rows)
 
 
-async def notify_cheer(bot_, from_name: str, friend, circle_name: str) -> None:
+async def notify_cheer(bot_, from_name: str, friend, circle_name: str, app: Application | None = None) -> None:
     """Tell the friend someone cheered them. Demo friends (negative ids) have no chat."""
     if friend is None or friend["tg_id"] <= 0:
         return
@@ -940,6 +1098,8 @@ async def notify_cheer(bot_, from_name: str, friend, circle_name: str) -> None:
             friend["chat_id"],
             f"👏 <b>{esc(from_name or 'Kawan')}</b> cheer you dalam geng <b>{esc(circle_name)}</b>!\n"
             "Geng you sokong you. Jom jaga bajet hari ni 💪", parse_mode=HTML)
+    except Forbidden:
+        pause_user(app, friend["tg_id"])
     except Exception:  # friend blocked the bot, etc.
         log.exception("Could not send cheer to %s", friend["tg_id"])
 
@@ -1002,7 +1162,7 @@ async def on_geng(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             me = db.get_user(c, tg_id)
             name = next((g["name"] for g in db.gengs_of(c, tg_id) if g["code"] == code), "")
         if status == "ok":
-            await notify_cheer(context.bot, me["name"] if me else "", friend, name)
+            await notify_cheer(context.bot, me["name"] if me else "", friend, name, context.application)
             await q.answer(f"👏 Cheer dihantar ke {friend['name'] or 'kawan'}!")
         else:
             await q.answer({"already": "Dah cheer dia hari ni 👍", "self": "Tak boleh cheer diri sendiri 😄"}
@@ -1061,7 +1221,11 @@ async def run_demo(message, context: ContextTypes.DEFAULT_TYPE, tg) -> None:
     context.user_data.clear()
     schedule_user(context.application, user)
     await message.reply_text("🐷", reply_markup=LOG_KB)  # puts the Makan/Minyak/Lain buttons under the box
-    await message.reply_text(DEMO_TEXT, parse_mode=HTML, reply_markup=demo_menu())
+    text = DEMO_TEXT
+    if config.WEB_URL:
+        text += ("\n\n📊 <b>Jangan lupa dashboard!</b> Tekan Buka dashboard kat bawah untuk tengok graf, "
+                 "sejarah 7 minggu & tabung contoh dalam satu skrin.")
+    await message.reply_text(text, parse_mode=HTML, reply_markup=demo_menu())
 
 
 async def cmd_demo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1139,7 +1303,7 @@ async def on_tabung_withdraw(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 async def checkin_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     tg_id, at = context.job.data
-    await send_checkin(context.bot, tg_id, at)
+    await send_checkin(context.bot, tg_id, at, app=context.application)
 
 
 def meal_word(at: str) -> str:
@@ -1154,7 +1318,7 @@ def meal_word(at: str) -> str:
     return "malam"
 
 
-async def send_checkin(bot, tg_id: int, at: str, force: bool = False) -> None:
+async def send_checkin(bot, tg_id: int, at: str, force: bool = False, app: Application | None = None) -> None:
     """Ask "Dah makan?" for the reminder at `at` ("HH:MM"; "lunch"/"dinner" also accepted)."""
     with db.connect() as c:
         user = db.get_user(c, tg_id)
@@ -1174,7 +1338,10 @@ async def send_checkin(bot, tg_id: int, at: str, force: bool = False) -> None:
         [Btn(money_label(a), callback_data=f"chk:{num(a)}") for a in amounts],
         [Btn("Belum / tak makan", callback_data="chk:skip"), Btn("Lain jumlah", callback_data="chk:other")],
     ])
-    await bot.send_message(user["chat_id"], f"🍛 Dah makan {word}? Berapa?", reply_markup=kb)
+    try:
+        await bot.send_message(user["chat_id"], f"🍛 Dah makan {word}? Berapa?", reply_markup=kb)
+    except Forbidden:
+        pause_user(app, tg_id)
 
 
 async def on_checkin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1198,10 +1365,10 @@ async def on_checkin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 # Nightly recap (Tangkap) ------------------------------------------------------------------------
 
 async def recap_job(context: ContextTypes.DEFAULT_TYPE) -> None:
-    await send_recap(context.bot, context.job.data)
+    await send_recap(context.bot, context.job.data, app=context.application)
 
 
-async def send_recap(bot, tg_id: int) -> None:
+async def send_recap(bot, tg_id: int, app: Application | None = None) -> None:
     with db.connect() as c:
         user = db.get_user(c, tg_id)
         if user is None:
@@ -1217,10 +1384,13 @@ async def send_recap(bot, tg_id: int) -> None:
         [Btn("✅ Semua betul", callback_data="rc:ok")],
         [Btn("➕ Ada belanja lupa", callback_data="rc:forgot"), Btn("💰 Ada duit masuk", callback_data="rc:income")],
     ])
-    await bot.send_message(
-        user["chat_id"],
-        f"📊 <b>Ringkasan hari ni</b>\n{body}\n\n{status}\n\nAda yang tertinggal?",
-        parse_mode=HTML, reply_markup=kb)
+    try:
+        await bot.send_message(
+            user["chat_id"],
+            f"📊 <b>Ringkasan hari ni</b>\n{body}\n\n{status}\n\nAda yang tertinggal?",
+            parse_mode=HTML, reply_markup=kb)
+    except Forbidden:
+        pause_user(app, tg_id)
 
 
 async def on_recap(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1357,7 +1527,8 @@ async def on_allocate(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 # Buttons stay in the chat forever: after /padam, after an update to the bot, or from a plan that
 # was started over. Every tap is checked here first, so a handler only ever sees data it made.
 
-_AMT = r"(?:[1-9]\d{0,6}|0)(?:\.\d{1,2})?"
+# An amount above zero: "5", "6.5", "0.50". Zero never matches, so no separate check is needed.
+_AMT = r"(?:[1-9]\d{0,6}(?:\.\d{1,2})?|0\.(?:[1-9]\d?|0[1-9]))"
 _CAT = "(?:makan|minyak|lain)"
 
 
@@ -1379,22 +1550,21 @@ def _button_patterns() -> dict[str, re.Pattern]:
         "mn": r"mn:(?:baki|hari|undo|tabung|duitmasuk|plan|geng|demo|padam|menu)",
         "st": r"st:(?:demo|real)",
         "aim": rf"aim:{_AMT}",
+        "fix": r"fix:(?:food|redo)",
         "cm": rf"cm:(?:done|total|{alts(COMMITMENTS)})",
     }
     return {k: re.compile(v) for k, v in raw.items()}
 
 
 BUTTONS: dict[str, re.Pattern] = {}
-NO_PLAN_NEEDED = {"st", "aim", "cm", "dm", "del", "mn"}  # these work (or explain) without a plan
+NO_PLAN_NEEDED = {"st", "aim", "fix", "cm", "dm", "del", "mn"}  # these work (or explain) without a plan
 
 
 def valid_button(data: str) -> bool:
     if not BUTTONS:
         BUTTONS.update(_button_patterns())
     pattern = BUTTONS.get(data.split(":", 1)[0])
-    if pattern is None or not pattern.fullmatch(data):
-        return False
-    return not any(float(x) <= 0 for x in re.findall(_AMT + "$", data))  # amounts are above zero
+    return pattern is not None and pattern.fullmatch(data) is not None
 
 
 async def guard_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1427,6 +1597,55 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "Maaf, ada masalah kecil 🙏 Cuba lagi, atau tekan ☰ Menu.", reply_markup=LOG_KB)
     except Exception:
         log.exception("Could not tell the user about the error")
+
+
+# Users who blocked the bot ------------------------------------------------------------------------
+# Their data stays. Reminders stop, so the bot doesn't fail at every reminder. Anything they do
+# with BakiBot again (unblock, a message, a button, the dashboard) turns the reminders back on.
+
+def pause_user(app: Application | None, tg_id: int) -> None:
+    with db.connect() as c:
+        user = db.get_user(c, tg_id)
+        if user is None or user["paused"]:
+            return
+        db.save_user(c, tg_id, paused=1)
+        db.log_event(c, tg_id, "paused")
+    if app is not None:
+        unschedule_user(app, tg_id)
+    log.info("User %s blocked the bot; reminders paused", tg_id)
+
+
+def resume_user(app: Application | None, tg_id: int) -> bool:
+    with db.connect() as c:
+        user = db.get_user(c, tg_id)
+        if user is None or not user["paused"]:
+            return False
+        db.save_user(c, tg_id, paused=0)
+        db.log_event(c, tg_id, "resumed")
+        user = db.get_user(c, tg_id)
+    if app is not None:
+        schedule_user(app, user)
+    log.info("User %s is back; reminders on", tg_id)
+    return True
+
+
+async def resume_on_activity(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Runs before every handler. Never stops the update."""
+    if update.effective_user is not None and update.my_chat_member is None:
+        resume_user(context.application, update.effective_user.id)
+        with db.connect() as c:
+            db.touch(c, update.effective_user.id)  # keeps their dashboard link alive
+
+
+async def on_block_change(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Telegram tells the bot when a user blocks or unblocks it."""
+    change = update.my_chat_member
+    if change.chat.type != "private":
+        return
+    if change.new_chat_member.status in (ChatMemberStatus.BANNED, ChatMemberStatus.LEFT):
+        pause_user(context.application, change.from_user.id)
+    else:
+        resume_user(context.application, change.from_user.id)
 
 
 # Scheduling -----------------------------------------------------------------------------------
@@ -1503,7 +1722,9 @@ async def send_review_step(message, review) -> None:
             msg = "✅ Tabung dibawa ke bulan depan. Jom capai goal bulan ni 💪"
         else:
             msg = "🔄 Tabung dikosongkan. Mula fresh bulan ni!"
-        await message.reply_text(msg + "\n\nNak ubah goal? Buka /web → Tabung.")
+        await message.reply_text(
+            msg + "\n\n💰 Duit baru masuk? Tekan ☰ Menu → 📝 Ubah plan, supaya bajet bulan ni "
+            "ikut duit yang you ada sekarang.\nNak ubah goal? Buka /web → Tabung.")
         return
     if need == "carry" and review["reason"]:
         note = f" ({esc(review['note'])})" if review["note"] else ""
@@ -1540,6 +1761,8 @@ async def review_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     with db.connect() as c:
         users = db.all_users(c)
     for user in users:
+        if user["paused"]:
+            continue  # sent the morning after they come back
         with db.connect() as c:
             review = service.ensure_review(c, user)
             if review is None or review["sent"] or service.review_needs(review) is None:
@@ -1548,7 +1771,11 @@ async def review_job(context: ContextTypes.DEFAULT_TYPE) -> None:
         text, kb = review_prompt(review)
         try:
             await context.bot.send_message(user["chat_id"], text, parse_mode=HTML, reply_markup=kb)
-        except Exception:  # user blocked the bot, etc.
+        except Forbidden:
+            with db.connect() as c:
+                db.update_review(c, review["id"], sent=0)
+            pause_user(context.application, user["tg_id"])
+        except Exception:
             log.exception("Could not send review to %s", user["tg_id"])
 
 
@@ -1556,7 +1783,8 @@ async def post_init(app: Application) -> None:
     with db.connect() as c:
         users = db.all_users(c)
     for user in users:
-        schedule_user(app, user)
+        if not user["paused"]:
+            schedule_user(app, user)
     if config.PORT:
         from .web import start_web
         app.bot_data["web_runner"] = await start_web(app)
@@ -1605,11 +1833,14 @@ def build_app(token: str) -> Application:
             ASK_SAVE: [MessageHandler(number, got_save)],
             ASK_FUEL: [MessageHandler(number, got_fuel)],
             ASK_AIM: [MessageHandler(number, got_aim_text),
-                      CallbackQueryHandler(got_aim_button, pattern=r"^aim:")],
+                      CallbackQueryHandler(got_aim_button, pattern=r"^aim:"),
+                      CallbackQueryHandler(got_fix, pattern=r"^fix:")],
         },
         fallbacks=[CommandHandler("batal", cancel), CommandHandler("demo", demo_from_onboarding)],
         allow_reentry=True,
     )
+    app.add_handler(TypeHandler(Update, resume_on_activity), group=-2)
+    app.add_handler(ChatMemberHandler(on_block_change, ChatMemberHandler.MY_CHAT_MEMBER), group=-3)
     app.add_handler(CallbackQueryHandler(guard_button), group=-1)
     app.add_error_handler(on_error)
     app.add_handler(onboarding)
@@ -1640,4 +1871,9 @@ def build_app(token: str) -> Application:
     app.add_handler(CallbackQueryHandler(on_demo, pattern=r"^dm:"))
     app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, on_photo))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
+    app.add_handler(CallbackQueryHandler(old_plan_button))  # plan buttons after the plan is done
     return app
+
+
+async def old_plan_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.callback_query.answer("Butang ni dari plan lama. Taip /plan untuk ubah plan 🙂")

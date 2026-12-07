@@ -41,21 +41,28 @@ def cycle_bounds(today: date, payday_day: int) -> tuple[date, date]:
 
 @dataclass(frozen=True)
 class PlanSuggestion:
-    income: float
+    income: float           # money the user has now, to last until the next payday
     commitments: float
     saving_aim: float
-    fuel_month: float
+    fuel_month: float       # fuel for the whole period (name kept for older callers)
     left_for_makan: float
     daily_makan: float
+    days: int = 30
+
+
+def fuel_for_days(fuel_weekly: float, days: int) -> float:
+    return round(fuel_weekly * days / 7, 2)
 
 
 def suggest_plan(income: float, commitments: float, saving_aim: float,
                  fuel_weekly: float, days: int = 30) -> PlanSuggestion:
-    """Monthly plan: what is left for food after commitments, saving and fuel."""
-    fuel_month = fuel_weekly * FUEL_WEEKS_PER_MONTH
-    left = income - commitments - saving_aim - fuel_month
-    daily = max(0.0, left / days) if days > 0 else 0.0
-    return PlanSuggestion(income, commitments, saving_aim, fuel_month, left, daily)
+    """Plan until the next payday: what is left for food after commitments, saving and fuel,
+    spread over the days that are actually left (not a fixed 30)."""
+    days = max(1, days)
+    fuel = fuel_for_days(fuel_weekly, days)
+    left = round(income - commitments - saving_aim - fuel, 2)
+    daily = max(0.0, left / days)
+    return PlanSuggestion(income, commitments, saving_aim, fuel, left, daily, days)
 
 
 @dataclass(frozen=True)
@@ -186,7 +193,7 @@ def close_days(last_closed: date | None, today: date, first_day: date,
     saved = dict(saved_before)
     out: list[Closure] = []
     while day < today:
-        start, _ = cycle_bounds(day, payday_day)
+        start, _ = _plan_start(day, payday_day, first_day)
         extra = sum(a for d, a in extra_by_day.items() if start <= d <= day)
         moved = sum(a for d, a in saved.items() if start <= d < day)
         budget = budget_for_day(day, daily_aim, payday_day, makan, extra, moved, first_day)

@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS users (
     dinner_time TEXT NOT NULL,
     recap_time TEXT NOT NULL,
     reminders TEXT NOT NULL DEFAULT '',
+    paused INTEGER NOT NULL DEFAULT 0,
+    plan_start TEXT,
+    last_seen TEXT,
     first_day TEXT NOT NULL,
     last_closed TEXT,
     created_at TEXT NOT NULL
@@ -129,7 +132,10 @@ def init(path: str | None = None) -> None:
                           ("goal_name", "TEXT NOT NULL DEFAULT ''"),
                           ("goal_target", "REAL NOT NULL DEFAULT 0"),
                           ("is_demo", "INTEGER NOT NULL DEFAULT 0"),
-                          ("reminders", "TEXT NOT NULL DEFAULT ''")):
+                          ("reminders", "TEXT NOT NULL DEFAULT ''"),
+                          ("paused", "INTEGER NOT NULL DEFAULT 0"),
+                          ("plan_start", "TEXT"),
+                          ("last_seen", "TEXT")):
             if name not in cols:  # databases made before this column existed
                 c.execute(f"ALTER TABLE users ADD COLUMN {name} {ddl}")
         old = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='geng'").fetchone()
@@ -153,7 +159,7 @@ def today() -> date:
 USER_FIELDS = (
     "chat_id", "name", "income", "payday_day", "commitments", "commitment_items", "goal_name", "goal_target", "is_demo", "saving_aim",
     "fuel_weekly", "daily_aim", "floor", "lunch_time", "dinner_time",
-    "recap_time", "reminders", "first_day", "last_closed",
+    "recap_time", "reminders", "paused", "plan_start", "last_seen", "first_day", "last_closed",
 )
 
 MAX_REMINDERS = 8
@@ -433,3 +439,10 @@ def tabung_before(c: sqlite3.Connection, tg_id: int, day: date) -> float:
     row = c.execute("SELECT COALESCE(SUM(amount),0) s FROM tabung WHERE tg_id=? AND day<?",
                     (tg_id, day.isoformat())).fetchone()
     return round(row["s"], 2)
+
+
+def touch(c: sqlite3.Connection, tg_id: int) -> None:
+    """Remember the last day they used the bot or the website (at most one write a day)."""
+    day = today().isoformat()
+    c.execute("UPDATE users SET last_seen=? WHERE tg_id=? AND (last_seen IS NULL OR last_seen<>?)",
+              (day, tg_id, day))

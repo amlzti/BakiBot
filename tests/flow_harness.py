@@ -47,12 +47,16 @@ class FakeTelegram:
         self.log: list[tuple[str, str]] = []  # (who, rendered text) in order
         self.toasts: list[str] = []
         self.reply_kb: list[list[str]] | None = None
+        self.blocked = False  # True: the user blocked the bot, so sending to them fails
 
     # Bot API ------------------------------------------------------------------------
     async def handle(self, endpoint: str, data: dict):
         data = {k: _jsonable(v) for k, v in data.items()}
         if endpoint == "getMe":
             return BOT_USER
+        if self.blocked and endpoint in ("sendMessage", "editMessageText", "editMessageReplyMarkup"):
+            from telegram.error import Forbidden
+            raise Forbidden("Forbidden: bot was blocked by the user")
         if endpoint == "sendMessage":
             mid = next(self.ids)
             msg = {"message_id": mid, "date": int(_time.time()), "chat": self.chat, "from": BOT_USER,
@@ -84,7 +88,14 @@ class FakeTelegram:
             return True
         return True  # setMyCommands, setChatMenuButton, sendChatAction...
 
+    rejected_buttons: list[str] = []  # buttons the bot made that its own guard would refuse
+
     def _record(self, who: str, msg: dict, markup) -> None:
+        from bakibot.bot import valid_button
+        for row in (markup or {}).get("inline_keyboard", []) if isinstance(markup, dict) else []:
+            for b in row:
+                if "callback_data" in b and not valid_button(b["callback_data"]):
+                    FakeTelegram.rejected_buttons.append(b["callback_data"])
         out = msg["text"]
         if isinstance(markup, dict) and markup.get("inline_keyboard"):
             for row in markup["inline_keyboard"]:
@@ -172,6 +183,16 @@ class Harness:
             "id": str(next(self.tg.ids)), "from": self.tg.user, "chat_instance": "x",
             "data": data, "message": dict(msg)}})
         return self.tg.last_bot()
+
+    async def block(self, blocked: bool = True) -> None:
+        """The user blocks (or unblocks) the bot; Telegram tells the bot with a my_chat_member update."""
+        self.tg.blocked = blocked
+        old, new = ("member", "kicked") if blocked else ("kicked", "member")
+        self.tg.log.append(("user", "🚫 block bot" if blocked else "✅ unblock bot"))
+        await self._send({"update_id": next(self.tg.ids), "my_chat_member": {
+            "chat": self.tg.chat, "from": self.tg.user, "date": int(_time.time()),
+            "old_chat_member": {"user": BOT_USER, "status": old, "until_date": 0},
+            "new_chat_member": {"user": BOT_USER, "status": new, "until_date": 0}}})
 
     async def call(self, coro) -> str:
         FakeTelegram.active = self.tg

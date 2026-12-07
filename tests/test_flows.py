@@ -9,7 +9,14 @@ import os
 
 from flow_harness import Harness, run
 
+from datetime import timedelta
+
 from bakibot import bot, config, db
+
+
+def payday_in_15_days() -> str:
+    """A payday 15 days away, so the plan maths is the same whatever day the tests run."""
+    return str((db.today() + timedelta(days=15)).day)
 
 SECTIONS: list[tuple[str, int]] = []  # (title, index into the log where it starts)
 
@@ -35,8 +42,8 @@ async def scenario(h: Harness, h2: Harness) -> None:
     await h.type("400.70")
     r = await h.type("40")
     assert "1 hingga 31" in r
-    r = await h.type("25")
-    assert "3/5" in r
+    r = await h.type(payday_in_15_days())
+    assert "3/5" in r and "15 hari" in r
     await h.tap("Transport")
     r = await h.type("109")
     assert "baki RM291.70" in r
@@ -51,14 +58,20 @@ async def scenario(h: Harness, h2: Harness) -> None:
     assert "❌" in r
     r = await h.type("50")
     assert "5/5" in r and "RM141.70" in r
-    r = await h.type("40")
+    assert "Kena bawah RM66.12 seminggu" in r  # 141.70 over 15 days
+    r = await h.type("70")  # RM70 a week for 15 days = RM150, more than RM141.70
     assert "❌" in r
-    r = await h.type("10")
-    assert "Untuk makan: RM101.70" in r
+    r = await h.type("10")  # RM10 a week for 15 days = RM21.43
+    assert "Untuk makan: RM120.27" in r and "15 hari sampai duit masuk = cadangan RM8.01/hari" in r
+    assert "[RM8.01]  [RM8]  [RM6]" in r  # no button above the suggestion
     r = await h.type("50")
-    assert "❌" in r and "maksimum RM3.39" in r
-    r = await h.tap("RM3")
-    assert "Siap! Bajet makan RM3.00/hari" in r
+    assert "❌" in r and "maksimum RM8.01" in r
+    assert "RM8.01/hari tak cukup untuk makan" in h.tg.log[-3][1] and "Simpanan RM50.00 → RM20.27" in h.tg.log[-3][1]
+    r = await h.tap("Guna cadangan")  # food first: saving cut just enough for RM10 a day
+    assert "Simpanan: RM20.27" in r and "cadangan RM10.00/hari" in r and "tak cukup" not in r
+    r = await h.type("3")
+    assert "Siap! Bajet makan RM3.00/hari" in h.tg.log[-2][1]
+    assert "you ada dashboard sendiri" in r and "[📊 Buka dashboard]" in r  # told about the website
     assert h.tg.reply_kb == [["🍛 Makan", "⛽ Minyak", "📦 Lain"], ["📊 Baki", "🐷 Tabung", "☰ Menu"]]
 
     section(h, "2. Log belanja dengan butang 🍛 Makan / ⛽ Minyak / 📦 Lain")
@@ -149,7 +162,7 @@ async def scenario(h: Harness, h2: Harness) -> None:
     section(h, "8. ☰ Menu: Ubah plan, lepas tu /batal")
     await h.type("☰ Menu")
     r = await h.tap("Ubah plan")
-    assert "Ubah plan bulanan" in r and "plan lama: RM400.70" in r
+    assert "Ubah plan bulanan" in r and "ada sekarang" in r
     r = await h.type("/batal")
     assert "Plan lama kekal" in r
     r = await h.type("📊 Baki")
@@ -221,7 +234,8 @@ def write_transcript(h: Harness, path: str) -> None:
 
 def test_all_flows(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "flows.db"))
-    monkeypatch.setattr(config, "WEB_URL", "")
+    monkeypatch.setattr(config, "WEB_URL", "https://bakibot.example")
+    monkeypatch.setattr(config, "BOT_TOKEN", "123:TEST")
     SECTIONS.clear()
 
     async def main():

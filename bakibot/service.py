@@ -14,6 +14,16 @@ def _first_day(user: sqlite3.Row) -> date:
     return date.fromisoformat(user["first_day"])
 
 
+def _plan_from(user: sqlite3.Row) -> date:
+    """Budget counts from here: the first day, or the day of a re-plan made mid-cycle.
+    Earlier days of that cycle are already closed, and the money the user has now is
+    what the new plan spreads over the days left."""
+    start = _first_day(user)
+    if "plan_start" in user.keys() and user["plan_start"]:
+        start = max(start, date.fromisoformat(user["plan_start"]))
+    return start
+
+
 def close_finished_days(c: sqlite3.Connection, user: sqlite3.Row, today: date) -> list[budget.Closure]:
     """Close every finished day; unspent makan budget moves to the tabung."""
     last = date.fromisoformat(user["last_closed"]) if user["last_closed"] else None
@@ -22,7 +32,7 @@ def close_finished_days(c: sqlite3.Connection, user: sqlite3.Row, today: date) -
     tg_id = user["tg_id"]
     makan = db.amounts_by_day(c, tg_id, MAKAN, _first_day(user))
     new = budget.close_days(
-        last_closed=last, today=today, first_day=_first_day(user),
+        last_closed=last, today=today, first_day=_plan_from(user),
         daily_aim=user["daily_aim"], payday_day=user["payday_day"], makan=makan,
         extra_by_day=db.extra_makan_by_day(c, tg_id),
         saved_before=db.saved_by_day(c, tg_id),
@@ -43,6 +53,7 @@ def snapshot(c: sqlite3.Connection, user: sqlite3.Row, today: date | None = None
     user = db.get_user(c, user["tg_id"])
     tg_id = user["tg_id"]
     start, _ = budget.cycle_bounds(today, user["payday_day"])
+    start = max(start, _plan_from(user))  # money from before a re-plan is in what they have now
     extra = sum(a for d, a in db.extra_makan_by_day(c, tg_id).items() if start <= d <= today)
     moved = sum(a for d, a in db.saved_by_day(c, tg_id).items() if start <= d < today)
     since = min(start, budget.week_start(today))
@@ -52,7 +63,7 @@ def snapshot(c: sqlite3.Connection, user: sqlite3.Row, today: date | None = None
         makan=db.amounts_by_day(c, tg_id, MAKAN, since),
         fuel=db.amounts_by_day(c, tg_id, MINYAK, since),
         extra_makan=extra, moved_to_tabung=moved, tabung=db.tabung_total(c, tg_id),
-        first_day=_first_day(user),
+        first_day=_plan_from(user),
     )
 
 
