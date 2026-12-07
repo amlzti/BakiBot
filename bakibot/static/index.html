@@ -125,8 +125,9 @@ label{display:block;font-weight:700;font-size:14px;margin:12px 0 6px}
 .modal .icon-btn{border-color:var(--pink);color:var(--navy);width:36px;height:36px}
 .mrow{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
 .rem{display:flex;align-items:center;gap:10px;margin-top:8px}
-.rem .rem-l{width:92px;flex:none;font-weight:600;font-size:14px;color:var(--mute)}
-.rem .field{flex:1;min-width:0}
+.rem .rem-l{flex:1;min-width:0}
+.rem .rem-t{flex:none;width:150px;padding-left:12px;padding-right:10px}
+.rem .icon-btn{flex:none}
 /* nav */
 nav.bottom{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--nav);padding:8px max(10px,env(safe-area-inset-left,0px)) calc(8px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
 nav a,.side a{display:flex;flex-direction:column;align-items:center;gap:2px;color:#fff;text-decoration:none;font-size:13px;font-weight:600;padding:6px 2px;border-radius:10px}
@@ -429,9 +430,9 @@ async function pageSettings(){
     </form>
   </section>
   <section class="card narrow" style="margin-top:14px"><h3>Reminders</h3>
-    <p class="note" style="margin-top:6px">BakiBot asks "Dah makan?" in Telegram at these times. Lunch and dinner are on by default. Add more if you want extra nudges, or remove the ones you don't need.</p>
+    <p class="note" style="margin-top:6px">BakiBot asks "Dah makan?" in Telegram at these times. Lunch and dinner are on by default. Add more if you want extra nudges, give each one your own name, or remove the ones you don't need.</p>
     <form id="remform" data-max="${d.max_reminders||8}">
-      <div id="remlist">${(d.reminders||[]).map(remRow).join("")}</div>
+      <div id="remlist">${(d.reminders||[]).map(t=>remRow(t,(d.labels||{})[t])).join("")}</div>
       <p class="note" id="remnone" ${(d.reminders||[]).length?"hidden":""}>No meal reminders. You'll only get the nightly summary.</p>
       <button class="link" type="button" data-act="rem-add" style="${(d.reminders||[]).length>=(d.max_reminders||8)?"display:none":""}">${ic("plus",18)}Add a reminder</button>
       <label for="recap">Nightly summary</label><input id="recap" class="field" type="time" required value="${esc(d.recap_time||"22:00")}">
@@ -443,7 +444,7 @@ async function pageSettings(){
 }
 /* reminder rows in Settings */
 function mealName(t){const [h,m]=(t||"").split(":").map(Number);if(isNaN(h))return"Reminder";const x=h*60+m;return x<630?"Breakfast":x<900?"Lunch":x<1110?"Tea time":"Dinner"}
-const remRow=t=>`<div class="rem"><span class="rem-l">${mealName(t)}</span><input class="field" type="time" required value="${esc(t)}" aria-label="Reminder time"><button type="button" class="icon-btn" data-act="rem-del" aria-label="Remove reminder">${ic("close",18)}</button></div>`;
+const remRow=(t,label)=>`<div class="rem"><input class="field rem-l" type="text" maxlength="24" value="${esc(label||"")}" placeholder="${esc(mealName(t))}" aria-label="Reminder name"><input class="field rem-t" type="time" required value="${esc(t)}" aria-label="Reminder time"><button type="button" class="icon-btn" data-act="rem-del" aria-label="Remove reminder">${ic("close",18)}</button></div>`;
 function remSync(){const n=document.querySelectorAll("#remlist .rem").length,f=document.getElementById("remform");
   document.getElementById("remnone").hidden=n>0;f.querySelector('[data-act="rem-add"]').style.display=n>=+f.dataset.max?"none":""}
 
@@ -527,9 +528,9 @@ view.addEventListener("click",async e=>{
     const note=rvPick==="lain"?document.getElementById("rvtext").value.trim():"";if(rvPick==="lain"&&!note){err.textContent="Write a short reason.";return}
     try{const r=await api("/api/review",{method:"POST",body:{id:rvData.id,reason:rvPick,note}});rvPick=null;document.getElementById("review").innerHTML=reviewCard(r,rvReasons)}catch(x){err.textContent="Couldn't save. Try again."}return}
   if(a==="rv-carry"){await api("/api/review",{method:"POST",body:{id:rvData.id,carry:t.dataset.v==="1"}});toast(t.dataset.v==="1"?"Tabung carried to next month 💪":"Fresh start this month!");render();return}
-  if(a==="rem-add"){const times=[...document.querySelectorAll("#remlist input")].map(i=>i.value);
+  if(a==="rem-add"){const times=[...document.querySelectorAll("#remlist .rem-t")].map(i=>i.value);
     const next=["13:30","20:00","08:00","16:30","10:30","22:00","12:00","18:00"].find(x=>!times.includes(x))||"12:00";
-    document.getElementById("remlist").insertAdjacentHTML("beforeend",remRow(next));remSync();document.querySelector("#remlist .rem:last-child input").focus();return}
+    document.getElementById("remlist").insertAdjacentHTML("beforeend",remRow(next));remSync();document.querySelector("#remlist .rem:last-child .rem-l").focus();return}
   if(a==="rem-del"){t.closest(".rem").remove();remSync();return}
   if(a==="add")addModal();
   else if(a==="goal")goalModal();
@@ -548,14 +549,15 @@ view.addEventListener("click",async e=>{
     const r=await api("/api/geng",{method:"POST",body:{action:"join",code:c}});
     if(r.result==="ok"){toast("Joined!");render()}else err.textContent={notfound:"Code not found. Check with your friend.",already:"You're already in this circle.",full:"You can be in up to 10 circles."}[r.result]||"Couldn't join."}
 });
-view.addEventListener("input",e=>{const r=e.target.closest("#remlist .rem");if(r)r.querySelector(".rem-l").textContent=mealName(e.target.value)});
+view.addEventListener("input",e=>{if(e.target.matches("#remlist .rem-t"))e.target.closest(".rem").querySelector(".rem-l").placeholder=mealName(e.target.value)});
 view.addEventListener("submit",async e=>{
   if(e.target.id==="remform"){e.preventDefault();const err=document.getElementById("rerr");err.textContent="";
-    const times=[...document.querySelectorAll("#remlist input")].map(i=>i.value);const recap=document.getElementById("recap").value;
+    const rows=[...document.querySelectorAll("#remlist .rem")].map(r=>({time:r.querySelector(".rem-t").value,label:r.querySelector(".rem-l").value.trim()}));
+    const times=rows.map(x=>x.time);const recap=document.getElementById("recap").value;
     if(times.some(x=>!x)||!recap){err.textContent="Fill in every time, or remove the empty one.";return}
     if(new Set(times).size!==times.length){err.textContent="Two reminders have the same time.";return}
-    try{const r=await api("/api/reminders",{method:"POST",body:{reminders:times,recap_time:recap}});
-      document.getElementById("remlist").innerHTML=r.reminders.map(remRow).join("");remSync();
+    try{const r=await api("/api/reminders",{method:"POST",body:{reminders:rows,recap_time:recap}});
+      document.getElementById("remlist").innerHTML=r.reminders.map(t=>remRow(t,(r.labels||{})[t])).join("");remSync();
       toast(r.reminders.length?`Saved. ${r.reminders.length} reminder${r.reminders.length>1?"s":""} a day`:"Saved. Meal reminders off")}
     catch(x){err.textContent="Couldn't save. Check the times."}
     return}

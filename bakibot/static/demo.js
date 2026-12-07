@@ -35,7 +35,9 @@ window.fetch=async(url,opt={})=>{
   if(p==="/api/tabung")return J(S.tabung);
   if(p==="/api/goal"){S.tabung.goal={name:b.name,target:+b.target};S.home.goal=S.tabung.goal;return J({ok:true})}
   if(p==="/api/settings"){if(m==="POST"){Object.assign(S.settings,{daily_aim:+b.daily_aim,fuel_weekly:+b.fuel_weekly,next_payday:b.next_payday});S.home.snapshot.fuel_limit=+b.fuel_weekly;recompute()}return J(S.settings)}
-  if(p==="/api/reminders"&&m==="POST"){S.settings.reminders=[...new Set(b.reminders)].sort();S.settings.recap_time=b.recap_time;return J({reminders:S.settings.reminders,recap_time:b.recap_time})}
+  if(p==="/api/reminders"&&m==="POST"){const L={};for(const x of b.reminders){const t=typeof x==="string"?x:x.time;L[t]=typeof x==="string"?"":(x.label||"").slice(0,24)}
+    S.settings.reminders=Object.keys(L).sort();S.settings.labels=Object.fromEntries(Object.entries(L).filter(([,v])=>v));S.settings.recap_time=b.recap_time;
+    return J({reminders:S.settings.reminders,labels:S.settings.labels,recap_time:b.recap_time})}
   if(p==="/api/geng"){const G=S.geng;let result=null,made=null;if(m==="POST"){
       const code=String(b.code||"").toUpperCase();
       if(b.action==="cheer"){const c=G.circles.find(c=>c.code===code),mm=c&&c.members.find(x=>x.id===b.to);

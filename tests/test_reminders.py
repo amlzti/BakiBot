@@ -68,3 +68,43 @@ def test_checkin_wording_follows_the_time():
     assert bot.meal_word("13:30") == "tengah hari"
     assert bot.meal_word("16:30") == "petang"
     assert bot.meal_word("20:00") == "malam"
+
+
+def test_reminders_can_have_their_own_names(setup):
+    import sys
+    sys.path.insert(0, "tests")
+    from flow_harness import Harness
+
+    async def run():
+        h = await Harness.create(bot.build_app, user_id=5, first_name="A")
+        try:
+            async with TestClient(TestServer(build_web(h.app))) as cl:
+                r = await cl.post("/api/reminders", headers=setup, json={"recap_time": "22:00", "reminders": [
+                    {"time": "13:30", "label": "  Makan   lepas kelas "},
+                    {"time": "16:30", "label": "Lepas gym 💪 <b>x</b>\n" + "a" * 40},
+                    {"time": "20:00", "label": ""},          # no name: the usual "Dah makan malam?"
+                    "08:00"]})                              # old shape still accepted
+                j = await r.json()
+                assert j["reminders"] == ["08:00", "13:30", "16:30", "20:00"]
+                assert j["labels"]["13:30"] == "Makan lepas kelas"
+                assert j["labels"]["16:30"].startswith("Lepas gym 💪 <b>x</b>") and len(j["labels"]["16:30"]) == 24
+                assert "20:00" not in j["labels"] and "08:00" not in j["labels"]
+                got = await (await cl.get("/api/settings", headers=setup)).json()
+                assert got["labels"] == j["labels"]
+            await h.call(bot.send_checkin(h.app.bot, 5, "13:30", force=True))
+            assert h.tg.last_bot().startswith("🍛 Makan lepas kelas: dah makan? Berapa?")
+            await h.call(bot.send_checkin(h.app.bot, 5, "20:00", force=True))
+            assert h.tg.last_bot().startswith("🍛 Dah makan malam? Berapa?")
+            with db.connect() as c:
+                user = db.get_user(c, 5)
+            assert "&lt;b&gt;" in bot.reminder_line(user) + bot.short_reminder_line(user) or \
+                db.now().strftime("%H:%M") >= "16:30"  # names are escaped in HTML messages
+            async with TestClient(TestServer(build_web(h.app))) as cl:  # removing a time drops its name
+                r = await cl.post("/api/reminders", headers=setup,
+                                  json={"recap_time": "22:00", "reminders": [{"time": "20:00", "label": "Dinner"}]})
+                assert (await r.json())["labels"] == {"20:00": "Dinner"}
+        finally:
+            await h.close()
+        assert not h.errors, h.errors
+
+    asyncio.run(run())

@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS users (
     dinner_time TEXT NOT NULL,
     recap_time TEXT NOT NULL,
     reminders TEXT NOT NULL DEFAULT '',
+    reminder_labels TEXT NOT NULL DEFAULT '{}',
     paused INTEGER NOT NULL DEFAULT 0,
     plan_start TEXT,
     last_seen TEXT,
@@ -138,6 +139,7 @@ def init(path: str | None = None) -> None:
                           ("goal_target", "REAL NOT NULL DEFAULT 0"),
                           ("is_demo", "INTEGER NOT NULL DEFAULT 0"),
                           ("reminders", "TEXT NOT NULL DEFAULT ''"),
+                          ("reminder_labels", "TEXT NOT NULL DEFAULT '{}'"),
                           ("paused", "INTEGER NOT NULL DEFAULT 0"),
                           ("plan_start", "TEXT"),
                           ("last_seen", "TEXT")):
@@ -189,7 +191,7 @@ def today() -> date:
 USER_FIELDS = (
     "chat_id", "name", "income", "payday_day", "commitments", "commitment_items", "goal_name", "goal_target", "is_demo", "saving_aim",
     "fuel_weekly", "daily_aim", "floor", "lunch_time", "dinner_time",
-    "recap_time", "reminders", "paused", "plan_start", "last_seen", "first_day", "last_closed",
+    "recap_time", "reminders", "reminder_labels", "paused", "plan_start", "last_seen", "first_day", "last_closed",
 )
 
 MAX_REMINDERS = 8
@@ -201,6 +203,19 @@ def meal_reminders(user) -> list[str]:
     if not raw:
         return sorted({user["lunch_time"], user["dinner_time"]})
     return sorted(set(json.loads(raw)))
+
+
+MAX_LABEL = 24
+
+
+def reminder_labels(user) -> dict[str, str]:
+    """{"HH:MM": "their own name for it"}, for the reminders they named."""
+    try:
+        raw = json.loads(user["reminder_labels"] or "{}") if "reminder_labels" in user.keys() else {}
+    except ValueError:
+        return {}
+    times = set(meal_reminders(user))
+    return {t: str(v) for t, v in raw.items() if t in times and v} if isinstance(raw, dict) else {}
 
 
 def get_user(c: sqlite3.Connection, tg_id: int) -> sqlite3.Row | None:

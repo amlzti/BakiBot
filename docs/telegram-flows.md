@@ -482,10 +482,10 @@ Tabung bertambah bila belanja makan bawah bajet hari tu. Duit sebenar kekal dala
 
 ```
 Hari ni
-⛽ 17:35 Minyak: RM5.00
-⛽ 17:35 Minyak: RM10.00
-🍛 17:35 nasi lemak: RM12.00
-⛽ 17:35 Minyak: RM20.00
+⛽ 17:43 Minyak: RM5.00
+⛽ 17:43 Minyak: RM10.00
+🍛 17:43 nasi lemak: RM12.00
+⛽ 17:43 Minyak: RM20.00
 ```
 
 **User:** 👆 [↩️ Padam rekod terakhir]
@@ -638,8 +638,8 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit.
 ```
 🎉 Geng Kolej siap!
 
-Kongsi kod ni dengan kawan: 75M4KE
-Dorang taip /geng 75M4KE dalam bot, atau masuk kod kat website.
+Kongsi kod ni dengan kawan: BPCJG7
+Dorang taip /geng BPCJG7 dalam bot, atau masuk kod kat website.
 ```
 
 **User:** ⌨️ /geng
@@ -647,7 +647,7 @@ Dorang taip /geng 75M4KE dalam bot, atau masuk kod kat website.
 ```
 👥 Geng Jimat
 
-Geng Kolej · kod 75M4KE
+Geng Kolej · kod BPCJG7
 🟩⬜ 1/2 on track hari ni
 
 ▫️ Kawan ✅
@@ -668,7 +668,7 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit you.
 ✏️ (mesej dikemas kini)
 👥 Geng Jimat
 
-Geng Kolej · kod 75M4KE
+Geng Kolej · kod BPCJG7
 🟩⬜ 1/2 on track hari ni
 
 ▫️ Kawan ✅ · 👏1
@@ -690,7 +690,7 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit you.
 ```
 👥 Geng Jimat
 
-Geng Kolej · kod 75M4KE
+Geng Kolej · kod BPCJG7
 🟩⬜ 1/2 on track hari ni
 
 ▫️ Kawan ✅ · 👏1
@@ -808,10 +808,10 @@ Minyak minggu ni: terlebih RM5.00
 
 ```
 📊 Ringkasan hari ni
-⛽ 17:35 Minyak: RM5.00
-⛽ 17:35 Minyak: RM10.00
-🍛 17:35 nasi lemak: RM12.00
-🍛 17:35 Makan: RM6.50
+⛽ 17:43 Minyak: RM5.00
+⛽ 17:43 Minyak: RM10.00
+🍛 17:43 nasi lemak: RM12.00
+🍛 17:43 Makan: RM6.50
 
 Makan RM18.50 / RM6.33: terlebih RM12.17
 
@@ -884,11 +884,11 @@ Minyak minggu ni: terlebih RM5.00
 
 ```
 Hari ni
-⛽ 17:35 Minyak: RM5.00
-⛽ 17:35 Minyak: RM10.00
-🍛 17:35 nasi lemak: RM12.00
-🍛 17:35 Makan: RM6.50
-🍛 17:35 Makan: RM5.00
+⛽ 17:43 Minyak: RM5.00
+⛽ 17:43 Minyak: RM10.00
+🍛 17:43 nasi lemak: RM12.00
+🍛 17:43 Makan: RM6.50
+🍛 17:43 Makan: RM5.00
 ```
 
 **User:** ⌨️ /tabung

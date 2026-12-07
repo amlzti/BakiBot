@@ -537,7 +537,9 @@ HOW_TO_LOG = "Lepas bayar, tekan <b>🍛 Makan</b>, <b>⛽ Minyak</b> atau <b>�
 def reminder_line(user) -> str:
     """Only the reminders still to come today, so a user who joins at 9pm isn't told about lunch."""
     now = db.now().strftime("%H:%M")
-    later = [f"makan {meal_word(t)} ({t})" for t in db.meal_reminders(user) if t > now]
+    names = db.reminder_labels(user)
+    later = [f"{esc(names[t])} ({t})" if t in names else f"makan {meal_word(t)} ({t})"
+             for t in db.meal_reminders(user) if t > now]
     asks = f"tanya {' dan '.join(later)}" if later else ""
     recap = f"hantar ringkasan pukul {user['recap_time']}" if user["recap_time"] > now else ""
     parts = [p for p in (asks, recap) if p]
@@ -548,7 +550,8 @@ def reminder_line(user) -> str:
 
 def short_reminder_line(user) -> str:
     now = db.now().strftime("%H:%M")
-    later = [f"{t} makan {meal_word(t)}" for t in db.meal_reminders(user) if t > now]
+    names = db.reminder_labels(user)
+    later = [f"{t} {esc(names.get(t) or 'makan ' + meal_word(t))}" for t in db.meal_reminders(user) if t > now]
     if user["recap_time"] > now:
         later.append(f"{user['recap_time']} ringkasan")
     return f"⏰ Peringatan hari ni: {', '.join(later)}" if later else "⏰ Esok saya ingatkan waktu makan."
@@ -1421,13 +1424,14 @@ async def send_checkin(bot, tg_id: int, at: str, force: bool = False, app: Appli
             return  # already logged a meal, no need to ask
         amounts = habit_amounts(c, tg_id)
         db.log_event(c, tg_id, "checkin_sent", at=at)
-    word = meal_word(at)
+    label = db.reminder_labels(user).get(at)
+    question = f"🍛 {label}: dah makan? Berapa?" if label else f"🍛 Dah makan {meal_word(at)}? Berapa?"
     kb = Kb([
         [Btn(money_label(a), callback_data=f"chk:{num(a)}") for a in amounts],
         [Btn("Belum / tak makan", callback_data="chk:skip"), Btn("Lain jumlah", callback_data="chk:other")],
     ])
     try:
-        await bot.send_message(user["chat_id"], f"🍛 Dah makan {word}? Berapa?", reply_markup=kb)
+        await bot.send_message(user["chat_id"], question, reply_markup=kb)
     except Forbidden:
         pause_user(app, tg_id)
 
