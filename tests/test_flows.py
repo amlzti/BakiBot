@@ -203,14 +203,37 @@ async def scenario(h: Harness, h2: Harness) -> None:
     await h.tap("Bawa ke bulan depan")
     await h.tap("👥 Geng Jimat")
 
-    section(h, "12. ☰ Menu: Padam semua data")
+    section(h, "12. ☰ Menu: Data & akaun → Padam semua data, lepas tu pulihkan")
     await h.type("☰ Menu")
-    await h.tap("Padam semua data")
+    assert "Padam semua data" not in h.tg.last_bot()  # not one tap away from the main menu
+    await h.tap("Data & akaun")
+    r = await h.tap("Padam semua data")
+    assert "boleh dipulihkan dalam 7 hari" not in r  # demo data isn't kept
     r = await h.tap("Tak jadi")
     assert "kekal" in r
     await h.type("/padam")
     r = await h.tap("Ya, padam semua")
     assert "dipadam" in r
+    r = await h.type("📊 Baki")
+    assert "/start dulu" in r
+    r = await h.type("/start")
+    assert "Cuba demo dulu" in r and "masih boleh dipulihkan" in h.tg.log[-2][1]  # real data from before the demo
+    r = await h.tap("Pulihkan data saya")
+    assert "dah dipulihkan" in r
+    r = await h.type("📊 Baki")
+    assert "Tabung" in r and "/start dulu" not in r
+    with db.connect() as c:
+        assert db.get_user(c, 1)["is_demo"] == 0 and db.get_user(c, 1)["daily_aim"] == 3
+
+    section(h, "13. Tersilap padam data sebenar: pulihkan terus")
+    r = await h.type("/padam")
+    assert "rekod belanja" in r and "7 hari" in r
+    r = await h.tap("Ya, padam semua")
+    assert "Tersilap tekan?" in r
+    r = await h.tap("Pulihkan data saya")
+    assert "dah dipulihkan" in r
+    r = await h.type("/padam")
+    await h.tap("Ya, padam semua")
     r = await h.type("📊 Baki")
     assert "/start dulu" in r
 

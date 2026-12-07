@@ -99,7 +99,7 @@ def test_total_over_income_is_refused():
 
 def test_menu_has_every_feature():
     datas = [b.callback_data for row in bot.menu_kb().inline_keyboard for b in row if b.callback_data]
-    for key in ("baki", "hari", "undo", "tabung", "duitmasuk", "plan", "geng", "demo", "padam"):
+    for key in ("baki", "hari", "undo", "tabung", "duitmasuk", "plan", "geng", "demo", "akaun"):
         assert f"mn:{key}" in datas
         assert key == "plan" or key in bot.MENU_ACTIONS
 

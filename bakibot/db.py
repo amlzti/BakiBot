@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Iterator
 
 from . import config
@@ -103,6 +103,11 @@ CREATE TABLE IF NOT EXISTS reviews (
     answered_at TEXT,
     UNIQUE (tg_id, cycle_start)
 );
+CREATE TABLE IF NOT EXISTS trash (
+    tg_id INTEGER PRIMARY KEY,
+    deleted_at TEXT NOT NULL,
+    data TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     tg_id INTEGER NOT NULL,
@@ -198,9 +203,56 @@ def save_user(c: sqlite3.Connection, tg_id: int, **fields) -> None:
         c.execute(f"UPDATE users SET {sets} WHERE tg_id=?", (*fields.values(), tg_id))
 
 
-def delete_user_data(c: sqlite3.Connection, tg_id: int) -> None:
-    for table in ("txns", "incomes", "tabung", "closures", "events", "geng_members", "reviews", "users"):
+USER_TABLES = ("txns", "incomes", "tabung", "closures", "events", "geng_members", "reviews", "users")
+TRASH_DAYS = 7  # a deleted account can be brought back for this long, then it's gone for good
+
+
+def delete_user_data(c: sqlite3.Connection, tg_id: int, keep_copy: bool = False) -> None:
+    """keep_copy: a real "delete my data" from the user, so a slip of the finger can be undone
+    for TRASH_DAYS days. Demo data is never kept."""
+    user = get_user(c, tg_id)
+    if keep_copy and user is not None and not user["is_demo"]:
+        data = {t: [dict(r) for r in c.execute(f"SELECT * FROM {t} WHERE tg_id=?", (tg_id,))]
+                for t in USER_TABLES}
+        c.execute("INSERT OR REPLACE INTO trash (tg_id, deleted_at, data) VALUES (?,?,?)",
+                  (tg_id, now().isoformat(), json.dumps(data)))
+    for table in USER_TABLES:
         c.execute(f"DELETE FROM {table} WHERE tg_id=?", (tg_id,))
+
+
+def trashed(c: sqlite3.Connection, tg_id: int) -> datetime | None:
+    """When their data was deleted, if it can still be restored."""
+    row = c.execute("SELECT deleted_at FROM trash WHERE tg_id=?", (tg_id,)).fetchone()
+    if row is None:
+        return None
+    at = datetime.fromisoformat(row["deleted_at"])
+    return at if now() - at < timedelta(days=TRASH_DAYS) else None
+
+
+def restore_user_data(c: sqlite3.Connection, tg_id: int) -> bool:
+    """Put back deleted data. Only for someone who hasn't started a new plan since."""
+    user = get_user(c, tg_id)
+    if trashed(c, tg_id) is None or (user is not None and not user["is_demo"]):
+        return False
+    if user is not None:  # trying the demo: the demo data makes way for the real data
+        delete_user_data(c, tg_id)
+    data = json.loads(c.execute("SELECT data FROM trash WHERE tg_id=?", (tg_id,)).fetchone()["data"])
+    for table in USER_TABLES:
+        cols = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
+        for row in data.get(table, []):
+            if table == "geng_members" and c.execute(
+                    "SELECT 1 FROM gengs WHERE code=?", (row["code"],)).fetchone() is None:
+                continue  # that geng is gone
+            row = {k: v for k, v in row.items() if k in cols}
+            c.execute(f"INSERT OR REPLACE INTO {table} ({','.join(row)}) VALUES ({','.join('?' * len(row))})",
+                      tuple(row.values()))
+    c.execute("DELETE FROM trash WHERE tg_id=?", (tg_id,))
+    return True
+
+
+def purge_trash(c: sqlite3.Connection) -> int:
+    cutoff = (now() - timedelta(days=TRASH_DAYS)).isoformat()
+    return c.execute("DELETE FROM trash WHERE deleted_at < ?", (cutoff,)).rowcount
 
 
 # Transactions ----------------------------------------------------------------

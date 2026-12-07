@@ -490,17 +490,17 @@ Tabung bertambah bila belanja makan bawah bajet hari tu. Duit sebenar kekal dala
 [💰 Ada duit masuk]  [📝 Ubah plan]
 [👥 Geng Jimat]  [🧪 Cuba demo]
 [📊 Buka dashboard]
-[🗑 Padam semua data]
+[⚙️ Data & akaun]
 ```
 
 **User:** 👆 [📋 Belanja hari ni]
 
 ```
 Hari ni
-⛽ 16:58 Minyak: RM5.00
-⛽ 16:58 Minyak: RM10.00
-🍛 16:58 nasi lemak: RM12.00
-⛽ 16:58 Minyak: RM20.00
+⛽ 17:12 Minyak: RM5.00
+⛽ 17:12 Minyak: RM10.00
+🍛 17:12 nasi lemak: RM12.00
+⛽ 17:12 Minyak: RM20.00
 ```
 
 **User:** 👆 [↩️ Padam rekod terakhir]
@@ -625,7 +625,7 @@ RM30.00: Dicatat sebagai hutang 📝 Bajet tak berubah. Jangan lupa bayar balik 
 [💰 Ada duit masuk]  [📝 Ubah plan]
 [👥 Geng Jimat]  [🧪 Cuba demo]
 [📊 Buka dashboard]
-[🗑 Padam semua data]
+[⚙️ Data & akaun]
 ```
 
 **User:** 👆 [👥 Geng Jimat]
@@ -653,8 +653,8 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit.
 ```
 🎉 Geng Kolej siap!
 
-Kongsi kod ni dengan kawan: Z7L883
-Dorang taip /geng Z7L883 dalam bot, atau masuk kod kat website.
+Kongsi kod ni dengan kawan: X9JJGZ
+Dorang taip /geng X9JJGZ dalam bot, atau masuk kod kat website.
 ```
 
 **User:** ⌨️ /geng
@@ -662,7 +662,7 @@ Dorang taip /geng Z7L883 dalam bot, atau masuk kod kat website.
 ```
 👥 Geng Jimat
 
-Geng Kolej · kod Z7L883
+Geng Kolej · kod X9JJGZ
 🟩⬜ 1/2 on track hari ni
 
 ▫️ Kawan ✅
@@ -683,7 +683,7 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit you.
 ✏️ (mesej dikemas kini)
 👥 Geng Jimat
 
-Geng Kolej · kod Z7L883
+Geng Kolej · kod X9JJGZ
 🟩⬜ 1/2 on track hari ni
 
 ▫️ Kawan ✅ · 👏1
@@ -705,7 +705,7 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit you.
 ```
 👥 Geng Jimat
 
-Geng Kolej · kod Z7L883
+Geng Kolej · kod X9JJGZ
 🟩⬜ 1/2 on track hari ni
 
 ▫️ Kawan ✅ · 👏1
@@ -752,7 +752,7 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit.
 [💰 Ada duit masuk]  [📝 Ubah plan]
 [👥 Geng Jimat]  [🧪 Cuba demo]
 [📊 Buka dashboard]
-[🗑 Padam semua data]
+[⚙️ Data & akaun]
 ```
 
 **User:** 👆 [📝 Ubah plan]
@@ -823,10 +823,10 @@ Minyak minggu ni: terlebih RM5.00
 
 ```
 📊 Ringkasan hari ni
-⛽ 16:58 Minyak: RM5.00
-⛽ 16:58 Minyak: RM10.00
-🍛 16:58 nasi lemak: RM12.00
-🍛 16:58 Makan: RM6.50
+⛽ 17:12 Minyak: RM5.00
+⛽ 17:12 Minyak: RM10.00
+🍛 17:12 nasi lemak: RM12.00
+🍛 17:12 Makan: RM6.50
 
 Makan RM18.50 / RM6.33: terlebih RM12.17
 
@@ -899,11 +899,11 @@ Minyak minggu ni: terlebih RM5.00
 
 ```
 Hari ni
-⛽ 16:58 Minyak: RM5.00
-⛽ 16:58 Minyak: RM10.00
-🍛 16:58 nasi lemak: RM12.00
-🍛 16:58 Makan: RM6.50
-🍛 16:58 Makan: RM5.00
+⛽ 17:12 Minyak: RM5.00
+⛽ 17:12 Minyak: RM10.00
+🍛 17:12 nasi lemak: RM12.00
+🍛 17:12 Makan: RM6.50
+🍛 17:12 Makan: RM5.00
 ```
 
 **User:** ⌨️ /tabung
@@ -944,7 +944,7 @@ Lepas bayar, tekan 🍛 Makan, ⛽ Minyak atau 📦 Lain kat bawah, pilih jumlah
 [💰 Ada duit masuk]  [📝 Ubah plan]
 [👥 Geng Jimat]  [🧪 Cuba demo]
 [📊 Buka dashboard]
-[🗑 Padam semua data]
+[⚙️ Data & akaun]
 ```
 
 **User:** ⌨️ /menu
@@ -956,7 +956,7 @@ Lepas bayar, tekan 🍛 Makan, ⛽ Minyak atau 📦 Lain kat bawah, pilih jumlah
 [💰 Ada duit masuk]  [📝 Ubah plan]
 [👥 Geng Jimat]  [🧪 Cuba demo]
 [📊 Buka dashboard]
-[🗑 Padam semua data]
+[⚙️ Data & akaun]
 ```
 
 **User:** ⌨️ /batal
@@ -987,13 +987,15 @@ Minyak minggu ni: terlebih RM5.00
 [💰 Ada duit masuk]  [📝 Ubah plan]
 [👥 Geng Jimat]  [🧪 Cuba demo]
 [📊 Buka dashboard]
-[🗑 Padam semua data]
+[⚙️ Data & akaun]
 ```
 
 **User:** 👆 [🧪 Cuba demo]
 
 ```
 Mod demo akan ganti data you dengan data contoh. Teruskan?
+
+Data sebenar you disimpan 7 hari: habis cuba, taip /padam kemudian /start untuk pulihkan.
 [Ya, guna data contoh]  [Tak jadi]
 ```
 
@@ -1002,6 +1004,8 @@ Mod demo akan ganti data you dengan data contoh. Teruskan?
 ```
 ✏️ (mesej dikemas kini)
 Mod demo akan ganti data you dengan data contoh. Teruskan?
+
+Data sebenar you disimpan 7 hari: habis cuba, taip /padam kemudian /start untuk pulihkan.
 ```
 
 ```
@@ -1150,7 +1154,7 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit you.
 ```
 
 
-## 12. ☰ Menu: Padam semua data
+## 12. ☰ Menu: Data & akaun → Padam semua data, lepas tu pulihkan
 
 **User:** ⌨️ ☰ Menu
 
@@ -1161,17 +1165,29 @@ Kawan cuma nampak streak & on track hari ni, bukan jumlah duit you.
 [💰 Ada duit masuk]  [📝 Ubah plan]
 [👥 Geng Jimat]  [🧪 Cuba demo]
 [📊 Buka dashboard]
+[⚙️ Data & akaun]
+```
+
+**User:** 👆 [⚙️ Data & akaun]
+
+```
+⚙️ Data & akaun
+
+Data you disimpan untuk kira baki dan tabung je, tak dikongsi.
+Nak ubah plan atau peringatan? Guna 📝 Ubah plan, atau Setting dalam dashboard.
+[◀️ Kembali ke menu]
 [🗑 Padam semua data]
 ```
 
 **User:** 👆 [🗑 Padam semua data]
 
 ```
-Padam semua data you dari BakiBot? Tak boleh undo.
-[Ya, padam semua]  [Tak jadi]
+⚠️ Padam data demo?
+[Tak jadi, simpan data]
+[🗑 Ya, padam semua]
 ```
 
-**User:** 👆 [Tak jadi]
+**User:** 👆 [Tak jadi, simpan data]
 
 ```
 ✏️ (mesej dikemas kini)
@@ -1181,15 +1197,144 @@ Okay, data kekal 👍
 **User:** ⌨️ /padam
 
 ```
-Padam semua data you dari BakiBot? Tak boleh undo.
-[Ya, padam semua]  [Tak jadi]
+⚠️ Padam data demo?
+[Tak jadi, simpan data]
+[🗑 Ya, padam semua]
 ```
 
-**User:** 👆 [Ya, padam semua]
+**User:** 👆 [🗑 Ya, padam semua]
 
 ```
 ✏️ (mesej dikemas kini)
-Semua data dipadam. Taip /start kalau nak guna semula.
+🗑 Data demo dipadam.
+
+♻️ Data lama you (dipadam 7 Dec) masih boleh dipulihkan sampai 14 Dec.
+
+Atau taip /start untuk mula baru.
+[♻️ Pulihkan data saya]
+```
+
+**User:** ⌨️ 📊 Baki
+
+```
+Hai! Taip /start dulu untuk set plan 🙂
+```
+
+**User:** ⌨️ /start
+
+```
+♻️ Data lama you (dipadam 7 Dec) masih boleh dipulihkan sampai 14 Dec.
+Nak guna semula data tu?
+[♻️ Pulihkan data saya]
+```
+
+```
+Hai Aina! 👋 Saya BakiBot.
+Saya bantu you tahu berapa baki duit makan & minyak setiap hari, dan simpan apa yang tak dibelanja.
+
+Nak mula macam mana?
+🧪 Cuba demo: tengok semua feature guna data contoh. Tak perlu isi apa-apa.
+📝 Set plan sebenar: jawab 5 soalan pasal duit you (1 minit).
+[🧪 Cuba demo dulu]
+[📝 Set plan sebenar]
+```
+
+**User:** 👆 [♻️ Pulihkan data saya]
+
+```
+✏️ (mesej dikemas kini)
+♻️ Data lama you (dipadam 7 Dec) masih boleh dipulihkan sampai 14 Dec.
+Nak guna semula data tu?
+```
+
+```
+♻️ Data you dah dipulihkan! Plan, belanja & tabung semua kembali.
+
+Lepas bayar, tekan 🍛 Makan, ⛽ Minyak atau 📦 Lain kat bawah, pilih jumlah. Siap! 👇
+
+Hari ni saya akan tanya makan malam (20:00), lepas tu hantar ringkasan pukul 22:00.
+Feature lain semua dalam ☰ Menu kat bawah.
+(butang bawah chat: 🍛 Makan ⛽ Minyak 📦 Lain | 📊 Baki 🐷 Tabung ☰ Menu)
+```
+
+**User:** ⌨️ 📊 Baki
+
+```
+Makan hari ni: terlebih RM12.17 (bajet RM6.33)
+Minyak minggu ni: terlebih RM5.00
+🐷 Tabung: RM50.00
+📅 Payday 22 Dec: 15 hari lagi
+
+⚠️ Terlebih sikit hari ni. Jangan risau 🙏 Esok bajet jadi RM5.46/hari supaya cukup sampai 22 Dec.
+⛽ Bajet minyak minggu ni dah lebih.
+```
+
+
+## 13. Tersilap padam data sebenar: pulihkan terus
+
+**User:** ⌨️ /padam
+
+```
+⚠️ Padam 7 rekod belanja, tabung RM50.00, plan & geng you?
+
+Tersilap tekan nanti? Data boleh dipulihkan dalam 7 hari.
+[Tak jadi, simpan data]
+[🗑 Ya, padam semua]
+```
+
+**User:** 👆 [🗑 Ya, padam semua]
+
+```
+✏️ (mesej dikemas kini)
+🗑 Semua data dipadam, dan peringatan dihentikan.
+
+Tersilap tekan? Data lama you (dipadam 7 Dec) masih boleh dipulihkan sampai 14 Dec. Lepas tu ia dipadam terus.
+
+Taip /start kalau nak mula baru.
+[♻️ Pulihkan data saya]
+```
+
+**User:** 👆 [♻️ Pulihkan data saya]
+
+```
+✏️ (mesej dikemas kini)
+🗑 Semua data dipadam, dan peringatan dihentikan.
+
+Tersilap tekan? Data lama you (dipadam 7 Dec) masih boleh dipulihkan sampai 14 Dec. Lepas tu ia dipadam terus.
+
+Taip /start kalau nak mula baru.
+```
+
+```
+♻️ Data you dah dipulihkan! Plan, belanja & tabung semua kembali.
+
+Lepas bayar, tekan 🍛 Makan, ⛽ Minyak atau 📦 Lain kat bawah, pilih jumlah. Siap! 👇
+
+Hari ni saya akan tanya makan malam (20:00), lepas tu hantar ringkasan pukul 22:00.
+Feature lain semua dalam ☰ Menu kat bawah.
+(butang bawah chat: 🍛 Makan ⛽ Minyak 📦 Lain | 📊 Baki 🐷 Tabung ☰ Menu)
+```
+
+**User:** ⌨️ /padam
+
+```
+⚠️ Padam 7 rekod belanja, tabung RM50.00, plan & geng you?
+
+Tersilap tekan nanti? Data boleh dipulihkan dalam 7 hari.
+[Tak jadi, simpan data]
+[🗑 Ya, padam semua]
+```
+
+**User:** 👆 [🗑 Ya, padam semua]
+
+```
+✏️ (mesej dikemas kini)
+🗑 Semua data dipadam, dan peringatan dihentikan.
+
+Tersilap tekan? Data lama you (dipadam 7 Dec) masih boleh dipulihkan sampai 14 Dec. Lepas tu ia dipadam terus.
+
+Taip /start kalau nak mula baru.
+[♻️ Pulihkan data saya]
 ```
 
 **User:** ⌨️ 📊 Baki

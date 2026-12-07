@@ -369,7 +369,7 @@ async def api_reminders(request: web.Request) -> web.Response:
 async def api_delete_me(request: web.Request) -> web.Response:
     with db.connect() as c:
         user = _user(c, request)
-        db.delete_user_data(c, user["tg_id"])
+        db.delete_user_data(c, user["tg_id"], keep_copy=True)
     ptb = request.app.get("ptb")
     if ptb is not None:
         from .bot import unschedule_user

@@ -5,6 +5,7 @@ import html
 import json
 import math
 import logging
+import os
 import re
 import warnings
 from collections import Counter
@@ -17,7 +18,7 @@ from telegram.constants import ChatMemberStatus, ParseMode
 from telegram.error import Forbidden
 from telegram.ext import (
     Application, ApplicationHandlerStop, CallbackQueryHandler, ChatMemberHandler, CommandHandler, ContextTypes,
-    TypeHandler,
+    TypeHandler, PersistenceInput, PicklePersistence,
     ConversationHandler, MessageHandler, filters,
 )
 
@@ -66,6 +67,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
             "Contoh: <code>600</code>",
             parse_mode=HTML)
         return ASK_INCOME
+    with db.connect() as c:
+        deleted_at = db.trashed(c, user.id)
+    if deleted_at is not None:
+        await msg.reply_text(f"♻️ {restore_note(deleted_at)}\nNak guna semula data tu?",
+                             reply_markup=RESTORE_KB)
     await msg.reply_text(
         f"Hai {esc(user.first_name)}! 👋 Saya <b>BakiBot</b>.\n"
         "Saya bantu you tahu berapa <b>baki duit makan & minyak</b> setiap hari, "
@@ -89,6 +95,12 @@ async def got_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     q = update.callback_query
     await q.answer()
     await q.edit_message_reply_markup(None)
+    with db.connect() as c:
+        existing = db.get_user(c, q.from_user.id)
+    if q.data == "st:demo" and existing is not None and not existing["is_demo"]:
+        await cmd_demo(update, context)  # an old /start button: ask before replacing real data
+        return ConversationHandler.END
+    context.user_data["plan"] = {}
     if q.data == "st:demo":
         await run_demo(q.message, context, q.from_user)
         return ConversationHandler.END
@@ -548,7 +560,7 @@ def menu_kb() -> Kb:
     ]
     if config.WEB_URL:
         rows.append([Btn("📊 Buka dashboard", web_app=WebAppInfo(url=config.WEB_URL))])
-    rows.append([Btn("🗑 Padam semua data", callback_data="mn:padam")])
+    rows.append([Btn("⚙️ Data & akaun", callback_data="mn:akaun")])  # delete sits one step away
     return Kb(rows)
 
 
@@ -917,24 +929,93 @@ async def cmd_tabung(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         "Duit sebenar kekal dalam akaun you, ini cuma kiraan.", parse_mode=HTML)
 
 
+async def cmd_akaun(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    kb = Kb([[Btn("◀️ Kembali ke menu", callback_data="mn:menu")],
+             [Btn("🗑 Padam semua data", callback_data="mn:padam")]])
+    await update.effective_message.reply_text(
+        "⚙️ <b>Data & akaun</b>\n\nData you disimpan untuk kira baki dan tabung je, tak dikongsi.\n"
+        "Nak ubah plan atau peringatan? Guna 📝 Ubah plan, atau Setting dalam dashboard.",
+        parse_mode=HTML, reply_markup=kb)
+
+
 async def cmd_padam(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    kb = Kb([[Btn("Ya, padam semua", callback_data="del:yes"), Btn("Tak jadi", callback_data="del:no")]])
-    await update.effective_message.reply_text("Padam <b>semua</b> data you dari BakiBot? Tak boleh undo.",
-                                    parse_mode=HTML, reply_markup=kb)
+    tg_id = update.effective_user.id
+    with db.connect() as c:
+        user = db.get_user(c, tg_id)
+        if user is None:
+            await update.effective_message.reply_text("Tiada data untuk dipadam. Taip /start untuk mula 🙂")
+            return
+        n_txn = c.execute("SELECT COUNT(*) FROM txns WHERE tg_id=?", (tg_id,)).fetchone()[0]
+        tabung = service.snapshot(c, user).tabung
+    what = (f"<b>{n_txn}</b> rekod belanja, tabung <b>{rm(tabung)}</b>, plan & geng you"
+            if not user["is_demo"] else "data demo")
+    kb = Kb([[Btn("Tak jadi, simpan data", callback_data="del:no")],
+             [Btn("🗑 Ya, padam semua", callback_data="del:yes")]])
+    note = ("" if user["is_demo"] else
+            f"\n\nTersilap tekan nanti? Data boleh dipulihkan dalam {db.TRASH_DAYS} hari.")
+    await update.effective_message.reply_text(f"⚠️ Padam {what}?{note}", parse_mode=HTML, reply_markup=kb)
+
+
+RESTORE_KB = Kb([[Btn("♻️ Pulihkan data saya", callback_data="del:restore")]])
+
+
+def restore_note(deleted_at) -> str:
+    until = (deleted_at + timedelta(days=db.TRASH_DAYS)).date()
+    return f"Data lama you (dipadam {fmt_day(deleted_at.date())}) masih boleh dipulihkan sampai {fmt_day(until)}."
 
 
 async def on_delete(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     q = update.callback_query
     await q.answer()
+    if q.data == "del:restore":
+        await restore_data(update, context)
+        return
     if q.data != "del:yes":
         await q.edit_message_text("Okay, data kekal 👍")
         return
     tg_id = update.effective_user.id
     with db.connect() as c:
-        db.delete_user_data(c, tg_id)
+        user = db.get_user(c, tg_id)
+        was_demo = bool(user and user["is_demo"])
+        db.delete_user_data(c, tg_id, keep_copy=True)
+        deleted_at = db.trashed(c, tg_id)
     unschedule_user(context.application, tg_id)
     context.user_data.clear()
-    await q.edit_message_text("Semua data dipadam. Taip /start kalau nak guna semula.")
+    if deleted_at is None:  # demo data: nothing kept
+        await q.edit_message_text("Semua data dipadam. Taip /start kalau nak guna semula.")
+        return
+    if was_demo:  # the real data they had before trying the demo
+        await q.edit_message_text(
+            f"🗑 Data demo dipadam.\n\n♻️ {restore_note(deleted_at)}\n\nAtau taip /start untuk mula baru.",
+            reply_markup=RESTORE_KB)
+        return
+    await q.edit_message_text(
+        f"🗑 Semua data dipadam, dan peringatan dihentikan.\n\nTersilap tekan? {restore_note(deleted_at)} "
+        f"Lepas tu ia dipadam terus.\n\nTaip /start kalau nak mula baru.", reply_markup=RESTORE_KB)
+
+
+async def restore_data(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    msg, tg_id = update.effective_message, update.effective_user.id
+    if update.callback_query:
+        await update.callback_query.edit_message_reply_markup(None)
+    with db.connect() as c:
+        ok = db.restore_user_data(c, tg_id)
+        user = db.get_user(c, tg_id)
+        if ok:
+            db.log_event(c, tg_id, "restored")
+    if not ok:
+        await msg.reply_text("Data lama dah tak boleh dipulihkan (lebih 7 hari, atau you dah set plan baru).")
+        return ConversationHandler.END
+    context.user_data.clear()
+    schedule_user(context.application, user)
+    await msg.reply_text("♻️ <b>Data you dah dipulihkan!</b> Plan, belanja & tabung semua kembali.\n\n"
+                         + usage_text(user), parse_mode=HTML, reply_markup=LOG_KB)
+    return ConversationHandler.END
+
+
+async def purge_trash_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    with db.connect() as c:
+        db.purge_trash(c)
 
 
 def dashboard_kb(tg_id: int) -> Kb:
@@ -1019,7 +1100,7 @@ async def on_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 MENU_ACTIONS = {
     "baki": cmd_baki, "hari": cmd_hari, "undo": menu_undo, "tabung": cmd_tabung,
     "duitmasuk": lambda u, c: cmd_duitmasuk(u, c), "geng": lambda u, c: cmd_geng(u, c), "demo": lambda u, c: cmd_demo(u, c),
-    "padam": cmd_padam, "menu": cmd_menu,
+    "padam": cmd_padam, "menu": cmd_menu, "akaun": lambda u, c: cmd_akaun(u, c),
 }
 
 
@@ -1235,7 +1316,9 @@ async def cmd_demo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if user is not None and not user["is_demo"]:
         kb = Kb([[Btn("Ya, guna data contoh", callback_data="dm:go"), Btn("Tak jadi", callback_data="dm:no")]])
         await update.effective_message.reply_text(
-            "Mod demo akan <b>ganti</b> data you dengan data contoh. Teruskan?", parse_mode=HTML, reply_markup=kb)
+            "Mod demo akan <b>ganti</b> data you dengan data contoh. Teruskan?\n\n"
+            f"Data sebenar you disimpan {db.TRASH_DAYS} hari: habis cuba, taip /padam kemudian /start "
+            "untuk pulihkan.", parse_mode=HTML, reply_markup=kb)
         return
     await run_demo(update.effective_message, context, update.effective_user)
 
@@ -1543,11 +1626,11 @@ def _button_patterns() -> dict[str, re.Pattern]:
         "inc": rf"inc:{alts(INCOME_KINDS)}",
         "al": r"al:(?:gap|split|tabung|makan)",
         "tb": rf"tb:{_AMT}",
-        "del": r"del:(?:yes|no)",
+        "del": r"del:(?:yes|no|restore)",
         "rv": rf"rv:\d+:(?:r:{alts(service.REASONS)}|c:[01])",
         "gg": r"gg:(?:join|new|leavemenu|back|leave:[A-Z0-9]{6}|cheer:[A-Z0-9]{6}:[0-9a-f]{10})",
         "dm": r"dm:(?:go|no|chk|rc|rv|gg)",
-        "mn": r"mn:(?:baki|hari|undo|tabung|duitmasuk|plan|geng|demo|padam|menu)",
+        "mn": r"mn:(?:baki|hari|undo|tabung|duitmasuk|plan|geng|demo|padam|menu|akaun)",
         "st": r"st:(?:demo|real)",
         "aim": rf"aim:{_AMT}",
         "fix": r"fix:(?:food|redo)",
@@ -1808,6 +1891,7 @@ async def post_init(app: Application) -> None:
     if app.job_queue is not None:
         app.job_queue.run_daily(review_job, time(9, 0, tzinfo=config.TZ), name="review")
         app.job_queue.run_once(review_job, 30, name="review-startup")  # catch up after a restart
+        app.job_queue.run_daily(purge_trash_job, time(3, 0, tzinfo=config.TZ), name="purge-trash")
     log.info("BakiBot ready, %d users scheduled", len(users))
 
 
@@ -1819,13 +1903,22 @@ async def post_shutdown(app: Application) -> None:
 
 def build_app(token: str) -> Application:
     db.init()
-    app = Application.builder().token(token).post_init(post_init).post_shutdown(post_shutdown).build()
+    # Half-answered questions (the plan, "taip jumlah") survive a restart or a redeploy.
+    state_file = os.path.join(os.path.dirname(os.path.abspath(config.DB_PATH)), "bakibot_state.pickle")
+    persistence = PicklePersistence(
+        state_file, update_interval=10,
+        store_data=PersistenceInput(bot_data=False, chat_data=False, user_data=True, callback_data=False))
+    app = (Application.builder().token(token).persistence(persistence)
+           .post_init(post_init).post_shutdown(post_shutdown).build())
     number = filters.TEXT & ~filters.COMMAND
     onboarding = ConversationHandler(
         entry_points=[CommandHandler("start", start), CommandHandler("plan", start),
-                      CallbackQueryHandler(start, pattern=r"^mn:plan$")],
+                      CallbackQueryHandler(start, pattern=r"^mn:plan$"),
+                      CallbackQueryHandler(got_mode, pattern=r"^st:")],  # the /start buttons always work
+        name="onboarding", persistent=True,
         states={
-            ASK_MODE: [CallbackQueryHandler(got_mode, pattern=r"^st:"), MessageHandler(number, mode_typed)],
+            ASK_MODE: [CallbackQueryHandler(got_mode, pattern=r"^st:"), MessageHandler(number, mode_typed),
+                       CallbackQueryHandler(restore_data, pattern=r"^del:restore$")],
             ASK_INCOME: [MessageHandler(number, got_income)],
             ASK_PAYDAY: [MessageHandler(number, got_payday)],
             ASK_COMMIT: [MessageHandler(number, got_commit),
@@ -1876,4 +1969,8 @@ def build_app(token: str) -> Application:
 
 
 async def old_plan_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.callback_query.answer("Butang ni dari plan lama. Taip /plan untuk ubah plan 🙂")
+    with db.connect() as c:
+        registered = db.get_user(c, update.effective_user.id) is not None
+    await update.callback_query.answer(
+        "Butang ni dah tamat tempoh. Taip /plan untuk ubah plan 🙂" if registered
+        else "Butang ni dah tamat tempoh. Taip /start untuk mula 🙂", show_alert=True)

@@ -269,7 +269,7 @@ _PLACES = ("Kafe Fakulti", "Restoran Ali Maju", "Nasi Lemak Kak Ros", "Mamak Bis
 def _demo_profile(c: sqlite3.Connection, tg_id: int, chat_id: int, name: str, today: date) -> None:
     import json
     from . import config
-    db.delete_user_data(c, tg_id)
+    db.delete_user_data(c, tg_id, keep_copy=True)  # their real data, if any, can come back
     db.save_user(
         c, tg_id, chat_id=chat_id, name=name, income=1200, payday_day=min((today - timedelta(days=14)).day, 28),
         commitments=450, commitment_items=json.dumps({"sewa": 300, "phone": 50, "transport": 100}),

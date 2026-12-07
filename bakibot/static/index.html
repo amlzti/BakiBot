@@ -486,7 +486,7 @@ async function goalModal(){
   });
 }
 function deleteModal(){
-  modal("Delete all your data?",`<p style="margin:4px 0 0">This removes your plan, expenses and tabung from BakiBot. It can't be undone.</p>
+  modal("Delete all your data?",`<p style="margin:4px 0 0">This removes your plan, expenses and tabung from BakiBot. Changed your mind? You can bring it all back within 7 days: open the bot and send /start.</p>
    <div class="mrow"><button class="btn danger" id="yes" type="button">Yes, delete everything</button><button class="btn" data-close="1" type="button">Keep my data</button></div>`,m=>{
     m.querySelector("#yes").onclick=async()=>{await api("/api/me",{method:"DELETE"});closeModal();try{localStorage.removeItem("bk_t")}catch(e){}gate("not_registered")};
   });

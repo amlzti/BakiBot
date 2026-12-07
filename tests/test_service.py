@@ -185,3 +185,37 @@ def test_replan_mid_cycle_spreads_todays_money_from_today(conn):
     _txn(conn, "2026-12-10", 5)
     nxt = service.snapshot(conn, db.get_user(conn, 1), today=date(2026, 12, 11))
     assert nxt.today_budget == 8  # under budget yesterday: the RM3 left went to the tabung
+
+
+def test_deleted_data_can_be_restored_for_7_days(tmp_path, monkeypatch):
+    from datetime import timedelta
+
+    from bakibot import config, db
+    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "t.db"))
+    db.init()
+    with db.connect() as c:
+        db.save_user(c, 5, chat_id=5, name="A", income=900, payday_day=25, commitments=0, saving_aim=0,
+                     fuel_weekly=0, daily_aim=20, floor=10, lunch_time="13:30", dinner_time="20:00",
+                     recap_time="22:00", first_day=db.today().isoformat(), last_closed=None)
+        tid = db.add_txn(c, 5, 12, "makan", "nasi", "text")
+        db.delete_user_data(c, 5, keep_copy=True)
+        assert db.get_user(c, 5) is None and db.trashed(c, 5) is not None
+        assert db.restore_user_data(c, 5)
+        assert db.get_user(c, 5)["daily_aim"] == 20 and db.get_txn(c, 5, tid)["amount"] == 12
+        assert db.trashed(c, 5) is None and not db.restore_user_data(c, 5)  # only once
+
+        db.delete_user_data(c, 5, keep_copy=True)
+        old = (db.now() - timedelta(days=8)).isoformat()
+        c.execute("UPDATE trash SET deleted_at=?", (old,))
+        assert db.trashed(c, 5) is None and not db.restore_user_data(c, 5)  # too late
+        assert db.purge_trash(c) == 1  # and gone for good
+
+        db.save_user(c, 6, chat_id=6, name="B", income=900, payday_day=25, commitments=0, saving_aim=0,
+                     fuel_weekly=0, daily_aim=20, floor=10, lunch_time="13:30", dinner_time="20:00",
+                     recap_time="22:00", first_day=db.today().isoformat(), last_closed=None)
+        db.delete_user_data(c, 6, keep_copy=True)
+        db.save_user(c, 6, chat_id=6, name="B", income=500, payday_day=25, commitments=0, saving_aim=0,
+                     fuel_weekly=0, daily_aim=9, floor=10, lunch_time="13:30", dinner_time="20:00",
+                     recap_time="22:00", first_day=db.today().isoformat(), last_closed=None)
+        assert not db.restore_user_data(c, 6)  # a new real plan is never overwritten
+        assert db.get_user(c, 6)["daily_aim"] == 9
