@@ -1,0 +1,232 @@
+"""Every Telegram flow, end to end, through the real handlers.
+
+Run `FLOWS_OUT=flows.md python -m pytest tests/test_flows.py` to also write a readable
+transcript of each flow.
+"""
+from __future__ import annotations
+
+import os
+
+from flow_harness import Harness, run
+
+from bakibot import bot, config, db
+
+SECTIONS: list[tuple[str, int]] = []  # (title, index into the log where it starts)
+
+
+def section(h: Harness, title: str) -> None:
+    SECTIONS.append((title, len(h.tg.log)))
+
+
+async def scenario(h: Harness, h2: Harness) -> None:
+    section(h, "0. User baru belum /start")
+    r = await h.type("hai")
+    assert "/start dulu" in r
+
+    section(h, "1. /start: set plan (dengan nombor salah macam dalam screenshot)")
+    r = await h.type("/start")
+    assert "1/5" in r
+    r = await h.type("empat ratus")
+    assert "taip nombor" in r
+    await h.type("400.70")
+    r = await h.type("40")
+    assert "1 hingga 31" in r
+    r = await h.type("25")
+    assert "3/5" in r
+    await h.tap("Transport")
+    r = await h.type("109")
+    assert "baki RM291.70" in r
+    await h.tap("Ansuran")
+    r = await h.type("10400")
+    assert "❌" in r and "RM291.70" in r
+    r = await h.type("100")
+    assert "baki RM191.70" in r
+    r = await h.tap("Siap")
+    assert "4/5" in r
+    r = await h.type("20000")
+    assert "❌" in r
+    r = await h.type("50")
+    assert "5/5" in r and "RM141.70" in r
+    r = await h.type("40")
+    assert "❌" in r
+    r = await h.type("10")
+    assert "Untuk makan: RM101.70" in r
+    r = await h.type("50")
+    assert "❌" in r and "maksimum RM3.39" in r
+    r = await h.tap("RM3")
+    assert "Siap! Bajet makan RM3.00/hari" in r
+    assert h.tg.reply_kb == [["🍛 Makan", "⛽ Minyak", "📦 Lain"], ["📊 Baki", "🐷 Tabung", "☰ Menu"]]
+
+    section(h, "2. Log belanja dengan butang 🍛 Makan / ⛽ Minyak / 📦 Lain")
+    r = await h.type("🍛 Makan")
+    assert "berapa?" in r
+    r = await h.tap("RM5")
+    assert "✅ RM5.00" in r and "terlebih RM2.00" in r
+    r = await h.tap("Tukar ⛽ Minyak")
+    assert "⛽ Minyak" in r
+    r = await h.tap("Tambah lagi")
+    assert "Nak tambah apa?" in r
+    await h.tap("📦 Lain")
+    r = await h.tap("Jumlah lain")
+    assert "taip jumlah" in r
+    r = await h.type("15")
+    assert "✅ RM15.00" in r and "📦 Lain" in r
+    r = await h.tap("Undo")
+    assert "dipadam" in r
+    r = await h.type("⛽ Minyak")
+    await h.tap("RM10")
+
+    section(h, "3. Taip terus tanpa butang")
+    r = await h.type("makan 12 nasi lemak")
+    assert "✅ RM12.00 · nasi lemak" in r
+    r = await h.type("m 20")
+    assert "⛽ Minyak" in r
+    r = await h.type("abc")
+    assert "Tak faham" in r
+
+    section(h, "4. Butang bawah chat: 📊 Baki, 🐷 Tabung")
+    r = await h.type("📊 Baki")
+    assert "Baki makan hari ni" in r or "Makan hari ni" in r
+    r = await h.type("🐷 Tabung")
+    assert "Tabung" in r
+
+    section(h, "5. ☰ Menu: Belanja hari ni, Padam rekod terakhir")
+    r = await h.type("☰ Menu")
+    assert "Menu" in r
+    r = await h.tap("Belanja hari ni")
+    assert "nasi lemak" in r
+    await h.tap("Padam rekod terakhir")
+    r = await h.tap("Tak jadi")
+    assert "Okay" in r
+    r = await h.tap("Padam rekod terakhir")
+    assert "RM20.00" in r
+    r = await h.tap("Ya, padam")
+    assert "dipadam" in r
+
+    section(h, "6. ☰ Menu: Ada duit masuk")
+    await h.tap("Ada duit masuk")
+    r = await h.tap("Hadiah")
+    assert "berapa ringgit" in r
+    r = await h.type("100")
+    assert "Nak guna macam mana" in r
+    r = await h.tap("Bagi dua")
+    assert "RM50.00 ke bajet makan" in r
+    await h.type("/duitmasuk")
+    await h.tap("Pinjam")
+    r = await h.type("30")
+    assert "hutang" in r
+
+    section(h, "7. ☰ Menu: Geng Jimat (buat, join, keluar)")
+    await h.type("☰ Menu")
+    r = await h.tap("Geng Jimat")
+    assert "belum ada geng" in r
+    await h.tap("Buat geng")
+    r = await h.type("Geng Kolej")
+    assert "🎉 Geng Kolej siap" in r
+    code = r.split("Kongsi kod ni dengan kawan: ")[1].split()[0]
+    r = await h2.type(f"/geng {code}")
+    assert "Kawan (you)" in r and "Aina" in r
+    await h2.tap("Masuk kod")
+    r = await h2.type("ZZZZZZ")
+    assert "tak jumpa" in r
+    await h.type("/geng")
+    await h.tap("Keluar geng")
+    r = await h.tap("🚪 Geng Kolej")
+    assert "belum ada geng" in r
+
+    section(h, "8. ☰ Menu: Ubah plan, lepas tu /batal")
+    await h.type("☰ Menu")
+    r = await h.tap("Ubah plan")
+    assert "Ubah plan bulanan" in r and "plan lama: RM400.70" in r
+    r = await h.type("/batal")
+    assert "Plan lama kekal" in r
+    r = await h.type("📊 Baki")
+    assert "Baki" in r or "Makan" in r  # old plan still there
+
+    section(h, "9. Peringatan automatik: check-in makan & ringkasan malam")
+    r = await h.call(bot.send_checkin(h.app.bot, 1, "lunch", force=True))
+    assert "Dah makan" in r
+    r = await h.tap("Lain jumlah")
+    r = await h.type("6.50")
+    assert "RM6.50" in r
+    r = await h.call(bot.send_recap(h.app.bot, 1))
+    assert "Ringkasan hari ni" in r
+    await h.tap("Ada belanja lupa")
+    await h.tap("🍛 RM")
+    r = await h.tap("Tak, dah semua")
+    assert "Jumpa esok" in r
+
+    section(h, "10. Command yang ditaip")
+    for cmd in ("/baki", "/hari", "/tabung", "/web", "/help", "/menu", "/batal"):
+        await h.type(cmd)
+    r = await h.type("/undo")
+    assert "Dipadam" in r
+
+    section(h, "11. ☰ Menu: Cuba demo")
+    await h.type("☰ Menu")
+    r = await h.tap("Cuba demo")
+    assert "ganti" in r
+    r = await h.tap("Ya, guna data contoh")
+    assert "Mod demo siap" in r
+    r = await h.tap("Check-in waktu makan")
+    await h.tap("Belum / tak makan")
+    await h.tap("Ringkasan malam")
+    await h.tap("Semua betul")
+    r = await h.tap("Semakan hari gaji")
+    if "Kenapa" in r:
+        await h.tap("📚")
+    await h.tap("Bawa ke bulan depan")
+    await h.tap("👥 Geng Jimat")
+
+    section(h, "12. ☰ Menu: Padam semua data")
+    await h.type("☰ Menu")
+    await h.tap("Padam semua data")
+    r = await h.tap("Tak jadi")
+    assert "kekal" in r
+    await h.type("/padam")
+    r = await h.tap("Ya, padam semua")
+    assert "dipadam" in r
+    r = await h.type("📊 Baki")
+    assert "/start dulu" in r
+
+
+def write_transcript(h: Harness, path: str) -> None:
+    out = ["# BakiBot: flow Telegram (hasil test sebenar)\n"]
+    bounds = SECTIONS + [("", len(h.tg.log))]
+    for (title, a), (_, b) in zip(bounds, bounds[1:]):
+        out.append(f"\n## {title}\n")
+        for who, text in h.tg.log[a:b]:
+            if who == "user":
+                out.append(f"**User:** {text}\n")
+            elif who == "toast":
+                out.append(f"*(notifikasi kecil: {text})*\n")
+            elif who == "error":
+                out.append(f"**❗ ERROR:** `{text}`\n")
+            else:
+                out.append("```\n" + text + "\n```\n")
+    open(path, "w").write("\n".join(out))
+
+
+def test_all_flows(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "flows.db"))
+    monkeypatch.setattr(config, "WEB_URL", "")
+    SECTIONS.clear()
+
+    async def main():
+        h = await Harness.create(bot.build_app)
+        h2 = Harness(h.app, type(h.tg)(user_id=2, first_name="Kawan"))
+        h2.errors = h.errors
+        with db.connect() as c:  # the friend already has a plan
+            db.save_user(c, 2, chat_id=2, name="Kawan", income=1000, payday_day=1, commitments=0,
+                         saving_aim=0, fuel_weekly=0, daily_aim=20, floor=10, lunch_time="13:30",
+                         dinner_time="20:00", recap_time="22:00", first_day=db.today().isoformat(),
+                         last_closed=None)
+        try:
+            await scenario(h, h2)
+        finally:
+            if os.environ.get("FLOWS_OUT"):
+                write_transcript(h, os.environ["FLOWS_OUT"])
+            await h.close()
+        assert not h.errors, h.errors
+
+    run(main())

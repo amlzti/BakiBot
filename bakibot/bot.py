@@ -46,12 +46,23 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     user = update.effective_user
     with db.connect() as c:
         existing = db.get_user(c, user.id)
-    if existing and update.message.text.startswith("/start"):
-        await update.message.reply_text(help_text(), parse_mode=HTML, reply_markup=LOG_KB)
+    msg = update.effective_message
+    if update.callback_query:
+        await update.callback_query.answer()
+    elif existing and msg.text.startswith("/start"):
+        await send_help(msg)
         return ConversationHandler.END
     context.user_data.clear()
     context.user_data["plan"] = {}
-    await update.message.reply_text(
+    if existing:
+        await msg.reply_text(
+            "📝 <b>Ubah plan bulanan</b>: 5 soalan. Plan lama kekal sampai you habis jawab "
+            "(/batal untuk berhenti).\n\n"
+            f"<b>1/5</b> Berapa duit masuk sebulan sekarang? (plan lama: {rm(existing['income'])})\n"
+            "Contoh: <code>1200</code>",
+            parse_mode=HTML)
+        return ASK_INCOME
+    await msg.reply_text(
         f"Hai {esc(user.first_name)}! 👋 Saya <b>BakiBot</b>.\n"
         "Saya bantu you tahu berapa <b>baki duit makan & minyak</b> setiap hari, "
         "dan simpan apa yang tak dibelanja.\n\n"
@@ -72,12 +83,21 @@ async def _ask_number(update: Update, *, allow_zero: bool = False) -> float | No
     return value
 
 
+def _baki_after_commit(p: dict) -> float:
+    return round(p["income"] - p.get("commitments", 0.0), 2)
+
+
+def _baki_after_save(p: dict) -> float:
+    return round(_baki_after_commit(p) - p.get("saving_aim", 0.0), 2)
+
+
 async def got_income(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     value = await _ask_number(update)
     if value is None:
         return ASK_INCOME
     context.user_data["plan"]["income"] = value
     await update.message.reply_text(
+        f"✅ Duit masuk: <b>{rm(value)}</b> sebulan\n\n"
         "<b>2/5</b> Duit masuk hari bulan berapa? (1–31)\nContoh: <code>25</code>", parse_mode=HTML)
     return ASK_PAYDAY
 
@@ -87,11 +107,11 @@ async def got_payday(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if not text.isdigit() or not 1 <= int(text) <= 31:
         await update.message.reply_text("Taip hari bulan, 1 hingga 31. Contoh: 25")
         return ASK_PAYDAY
-    context.user_data["plan"]["payday_day"] = int(text)
-    context.user_data["plan"]["items"] = {}
-    context.user_data["plan"]["waiting"] = None
+    p = context.user_data["plan"]
+    p.update(payday_day=int(text), items={}, waiting=None, commitments=0.0)
     await update.message.reply_text(
-        "<b>3/5</b> Apa komitmen bulanan you? Tekan satu-satu, lepas tu tekan <b>Siap</b>.\n"
+        f"<b>3/5</b> Apa komitmen bulanan you? Tekan satu-satu, lepas tu tekan <b>Siap</b>.\n"
+        f"Duit masuk: <b>{rm(p['income'])}</b>. Saya tunjuk baki lepas setiap komitmen.\n"
         "Tiada komitmen? Tekan Siap terus.",
         parse_mode=HTML, reply_markup=commit_kb({}))
     return ASK_COMMIT
@@ -121,16 +141,26 @@ def commit_kb(items: dict[str, float]) -> Kb:
     return Kb(rows)
 
 
-def commit_summary(items: dict[str, float]) -> str:
+def commit_summary(p: dict) -> str:
+    items = p["items"]
+    baki = f"\nBaki lepas komitmen: <b>{rm(_baki_after_commit(p))}</b>"
     if not items:
-        return "Tiada komitmen."
+        return ("Tiada komitmen." if not p.get("commitments") else
+                f"Komitmen you: <b>{rm(p['commitments'])}</b> sebulan") + baki
     parts = " · ".join(f"{COMMITMENTS[k]} {money_label(v)}" for k, v in items.items())
-    return f"Komitmen you: <b>{rm(sum(items.values()))}</b> sebulan\n{parts}"
+    return f"Komitmen you: <b>{rm(sum(items.values()))}</b> sebulan\n{parts}{baki}"
 
 
-async def _ask_save(message) -> int:
+def balance_line(p: dict) -> str:
+    return (f"Duit masuk {rm(p['income'])} − komitmen {rm(p.get('commitments', 0.0))} = "
+            f"baki <b>{rm(_baki_after_commit(p))}</b>")
+
+
+async def _ask_save(message, p: dict) -> int:
     await message.reply_text(
-        "<b>4/5</b> Nak simpan berapa sebulan?\nContoh: <code>100</code> (0 kalau tak pasti)",
+        f"<b>4/5</b> Nak simpan berapa sebulan?\n"
+        f"Baki sekarang: <b>{rm(_baki_after_commit(p))}</b>, simpanan kena kurang dari ni "
+        "supaya ada duit untuk makan.\nContoh: <code>100</code> (0 kalau tak pasti)",
         parse_mode=HTML)
     return ASK_SAVE
 
@@ -142,15 +172,18 @@ async def got_commit_button(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     key = q.data.split(":")[1]
     if key == "done":
         await q.edit_message_reply_markup(None)
-        p["commitments"] = round(sum(p["items"].values()), 2)
+        if p["items"]:
+            p["commitments"] = round(sum(p["items"].values()), 2)
         p["waiting"] = None
-        await q.message.reply_text(commit_summary(p["items"]), parse_mode=HTML)
-        return await _ask_save(q.message)
+        await q.message.reply_text(commit_summary(p), parse_mode=HTML)
+        return await _ask_save(q.message, p)
     p["waiting"] = key
+    room = rm(p["income"] - sum(v for k, v in p["items"].items() if k != key))
     if key == "total":
-        await q.message.reply_text("Taip total komitmen sebulan. Contoh: <code>300</code>", parse_mode=HTML)
+        await q.message.reply_text(
+            f"Taip total komitmen sebulan (kena bawah {room}). Contoh: <code>300</code>", parse_mode=HTML)
     else:
-        await q.message.reply_text(f"{COMMITMENTS[key]}: berapa sebulan?")
+        await q.message.reply_text(f"{COMMITMENTS[key]}: berapa sebulan? (baki boleh guna {room})")
     return ASK_COMMIT
 
 
@@ -164,18 +197,33 @@ async def got_commit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         await update.message.reply_text("Tekan butang komitmen dulu, atau tekan ✅ Siap.",
                                         reply_markup=commit_kb(p["items"]))
         return ASK_COMMIT
+    others = 0.0 if key in (None, "total") else sum(v for k, v in p["items"].items() if k != key)
+    new_total = round(others + value, 2)
+    if new_total >= p["income"]:
+        label = "Total komitmen" if key in (None, "total") else COMMITMENTS[key]
+        room = round(p["income"] - others, 2)
+        await update.message.reply_text(
+            f"❌ {label} {rm(value)} terlalu tinggi.\n"
+            f"Total komitmen jadi <b>{rm(new_total)}</b>, lebih dari duit masuk <b>{rm(p['income'])}</b>.\n"
+            f"Baki yang tinggal untuk ni: <b>{rm(room)}</b> je, dan kena tinggal sikit untuk makan.\n\n"
+            f"Taip semula jumlah yang betul (0 untuk buang).\n"
+            "Salah taip duit masuk? Taip /plan untuk mula semula.",
+            parse_mode=HTML)
+        p["waiting"] = key if key is not None else "total"
+        return ASK_COMMIT
     if key in (None, "total"):
         # A total typed straight away, or after "Taip total je".
         p.update(items={}, commitments=value, waiting=None)
-        await update.message.reply_text(f"Komitmen you: <b>{rm(value)}</b> sebulan", parse_mode=HTML)
-        return await _ask_save(update.message)
+        await update.message.reply_text(commit_summary(p), parse_mode=HTML)
+        return await _ask_save(update.message, p)
     if value > 0:
         p["items"][key] = value
     else:
         p["items"].pop(key, None)
     p["waiting"] = None
+    p["commitments"] = round(sum(p["items"].values()), 2)
     await update.message.reply_text(
-        f"✅ {COMMITMENTS[key]} {rm(value)}\nTotal setakat ni: <b>{rm(sum(p['items'].values()))}</b>. Ada lagi?",
+        f"✅ {COMMITMENTS[key]} {rm(value)}\n{balance_line(p)}\nAda lagi? Kalau dah habis, tekan ✅ Siap.",
         parse_mode=HTML, reply_markup=commit_kb(p["items"]))
     return ASK_COMMIT
 
@@ -184,9 +232,23 @@ async def got_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     value = await _ask_number(update, allow_zero=True)
     if value is None:
         return ASK_SAVE
-    context.user_data["plan"]["saving_aim"] = value
+    p = context.user_data["plan"]
+    room = _baki_after_commit(p)
+    if value >= room:
+        await update.message.reply_text(
+            f"❌ Simpanan {rm(value)} terlalu tinggi.\n"
+            f"Baki lepas komitmen cuma <b>{rm(room)}</b>, dan kena tinggal sikit untuk makan & minyak.\n\n"
+            f"Taip semula jumlah simpanan, kurang dari {rm(room)}. (0 kalau tak pasti)",
+            parse_mode=HTML)
+        return ASK_SAVE
+    p["saving_aim"] = value
+    left = _baki_after_save(p)
     await update.message.reply_text(
-        "<b>5/5</b> Bajet minyak <b>seminggu</b>?\nContoh: <code>40</code> (0 kalau tiada kenderaan)",
+        f"✅ Simpan {rm(value)} sebulan\n"
+        f"Baki untuk makan & minyak: <b>{rm(left)}</b>\n\n"
+        "<b>5/5</b> Bajet minyak <b>seminggu</b>?\n"
+        f"Kena bawah {rm(left / budget.FUEL_WEEKS_PER_MONTH)} seminggu supaya ada duit makan.\n"
+        "Contoh: <code>40</code> (0 kalau tiada kenderaan)",
         parse_mode=HTML)
     return ASK_FUEL
 
@@ -196,6 +258,14 @@ async def got_fuel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if value is None:
         return ASK_FUEL
     p = context.user_data["plan"]
+    left = _baki_after_save(p)
+    if value * budget.FUEL_WEEKS_PER_MONTH >= left:
+        await update.message.reply_text(
+            f"❌ Minyak {rm(value)} × 4 minggu = {rm(value * budget.FUEL_WEEKS_PER_MONTH)}, "
+            f"habis semua baki <b>{rm(left)}</b> dan tak tinggal duit makan.\n\n"
+            f"Taip semula bajet minyak seminggu, kurang dari {rm(left / budget.FUEL_WEEKS_PER_MONTH)}.",
+            parse_mode=HTML)
+        return ASK_FUEL
     p["fuel_weekly"] = value
     s = budget.suggest_plan(p["income"], p["commitments"], p["saving_aim"], p["fuel_weekly"])
     p["suggested"] = round(s.daily_makan, 2)
@@ -208,11 +278,6 @@ async def got_fuel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         f"= Untuk makan: <b>{rm(s.left_for_makan)}</b>",
         "",
     ]
-    if s.left_for_makan <= 0:
-        lines.append("⚠️ Plan ni tak tinggal duit untuk makan. Taip bajet makan sehari yang you mampu, "
-                     "dan cuba kurangkan simpanan atau komitmen nanti dengan /plan.")
-        await update.message.reply_text("\n".join(lines), parse_mode=HTML)
-        return ASK_AIM
     sug = s.daily_makan
     lines.append(f"➗ 30 hari = cadangan <b>{rm(sug)}/hari</b>")
     lines.append("\nNak guna berapa sehari? Pilih atau taip sendiri.")
@@ -226,6 +291,14 @@ async def got_aim_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
     value = parse_amount(update.message.text)
     if value is None:
         await update.message.reply_text("Taip bajet makan sehari. Contoh: 20")
+        return ASK_AIM
+    p = context.user_data.get("plan", {})
+    sug = p.get("suggested")
+    if sug is not None and value > sug + 0.005:
+        await update.message.reply_text(
+            f"❌ {rm(value)}/hari × 30 = {rm(value * 30)}, lebih dari duit makan you "
+            f"<b>{rm(sug * 30)}</b> sebulan.\n\nTaip semula, maksimum <b>{rm(sug)}</b>/hari.",
+            parse_mode=HTML)
         return ASK_AIM
     return await _finish_onboarding(update, context, value)
 
@@ -275,13 +348,20 @@ async def _finish_onboarding(update: Update, context: ContextTypes.DEFAULT_TYPE,
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     context.user_data.pop("plan", None)
-    await update.message.reply_text("Okay, dibatalkan. Taip /start bila nak mula semula.")
+    with db.connect() as c:
+        existing = db.get_user(c, update.effective_user.id)
+    await update.message.reply_text(
+        "Okay, dibatalkan. Plan lama kekal 👍" if existing else
+        "Okay, dibatalkan. Taip /start bila nak mula semula.",
+        reply_markup=LOG_KB if existing else None)
     return ConversationHandler.END
 
 
-# The three buttons that always sit under the message box.
+# The buttons that always sit under the message box: logging on top, the rest below.
 LOG_BUTTONS = {"🍛 Makan": MAKAN, "⛽ Minyak": MINYAK, "📦 Lain": LAIN}
-LOG_KB = ReplyKeyboardMarkup([[KeyboardButton(t) for t in LOG_BUTTONS]], resize_keyboard=True,
+MENU_BUTTONS = {"📊 Baki": "baki", "🐷 Tabung": "tabung", "☰ Menu": "menu"}
+LOG_KB = ReplyKeyboardMarkup([[KeyboardButton(t) for t in LOG_BUTTONS],
+                              [KeyboardButton(t) for t in MENU_BUTTONS]], resize_keyboard=True,
                              is_persistent=True, input_field_placeholder="Tekan butang kat bawah 👇")
 HOW_TO_LOG = "Lepas bayar, tekan <b>🍛 Makan</b>, <b>⛽ Minyak</b> atau <b>📦 Lain</b> kat bawah, pilih jumlah. Siap! 👇"
 
@@ -300,26 +380,31 @@ def reminder_line(user) -> str:
 
 
 def usage_text(user) -> str:
-    return f"{HOW_TO_LOG}\n\n{reminder_line(user)}\n/help untuk semua arahan."
+    return f"{HOW_TO_LOG}\n\n{reminder_line(user)}\nFeature lain semua dalam <b>☰ Menu</b> kat bawah."
 
 
-def commands_text() -> str:
-    return (
-        "/baki – baki hari ni\n"
-        "/hari – senarai belanja hari ni\n"
-        "/undo – padam yang terakhir\n"
-        "/tabung – simpanan you\n"
-        "/duitmasuk – ada duit masuk\n"
-        "/plan – ubah plan bulanan\n"
-        "/geng – Geng Jimat (join kod: /geng KOD)\n"
-        "/demo – cuba dengan data contoh\n"
-        "/padam – padam semua data\n"
-        "/help – bantuan"
-    )
+def menu_kb() -> Kb:
+    rows = [
+        [Btn("📊 Baki hari ni", callback_data="mn:baki"), Btn("📋 Belanja hari ni", callback_data="mn:hari")],
+        [Btn("↩️ Padam rekod terakhir", callback_data="mn:undo"), Btn("🐷 Tabung", callback_data="mn:tabung")],
+        [Btn("💰 Ada duit masuk", callback_data="mn:duitmasuk"), Btn("📝 Ubah plan", callback_data="mn:plan")],
+        [Btn("👥 Geng Jimat", callback_data="mn:geng"), Btn("🧪 Cuba demo", callback_data="mn:demo")],
+    ]
+    if config.WEB_URL:
+        rows.append([Btn("📊 Buka dashboard", web_app=WebAppInfo(url=config.WEB_URL))])
+    rows.append([Btn("🗑 Padam semua data", callback_data="mn:padam")])
+    return Kb(rows)
 
 
 def help_text() -> str:
-    return "<b>BakiBot</b> 🐷\n" + HOW_TO_LOG + "\n\n" + commands_text()
+    return ("<b>BakiBot</b> 🐷\n" + HOW_TO_LOG +
+            "\n\n<b>☰ Menu</b>: tekan apa you nak 👇")
+
+
+async def send_help(message) -> None:
+    # The first reply refreshes the buttons under the message box; the second holds the menu.
+    await message.reply_text(HOW_TO_LOG, parse_mode=HTML, reply_markup=LOG_KB)
+    await message.reply_text("<b>☰ Menu</b>: tekan apa you nak 👇", parse_mode=HTML, reply_markup=menu_kb())
 
 
 # Helpers ---------------------------------------------------------------------------------
@@ -350,8 +435,8 @@ def warning_lines(snap: budget.Snapshot, floor: float) -> tuple[list[str], Kb | 
         lines.append(
             f"\n⚠️ Terlebih sikit hari ni. Jangan risau 🙏 Esok bajet jadi "
             f"<b>{rm(snap.tomorrow_budget)}/hari</b> supaya cukup sampai {fmt_day(snap.next_payday)}.")
-        if snap.tomorrow_budget < floor:
-            lines.append(f"🚨 Itu bawah minimum you ({rm(floor)}/hari).")
+        if snap.tomorrow_budget < min(floor, snap.daily_aim / 2):
+            lines.append(f"🚨 Itu bawah minimum you ({rm(min(floor, snap.daily_aim / 2))}/hari).")
             if snap.tabung > 0:
                 kb = Kb([[Btn(f"🐷 Guna tabung {rm(snap.tabung)}", callback_data=f"tb:{snap.tabung:.2f}")]])
             else:
@@ -424,6 +509,10 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.message.text in LOG_BUTTONS:
         context.user_data.pop("await", None)
         await send_amount_picker(update.message, tg_id, LOG_BUTTONS[update.message.text])
+        return
+    if update.message.text in MENU_BUTTONS:
+        context.user_data.pop("await", None)
+        await MENU_ACTIONS[MENU_BUTTONS[update.message.text]](update, context)
         return
     pending = context.user_data.get("await")
     if pending:
@@ -595,7 +684,7 @@ async def cmd_baki(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     with db.connect() as c:
         user = db.get_user(c, update.effective_user.id)
         if user is None:
-            await update.message.reply_text("Taip /start dulu untuk set plan 🙂")
+            await update.effective_message.reply_text("Taip /start dulu untuk set plan 🙂")
             return
         snap = service.snapshot(c, user)
         streak = service.current_streak(c, user["tg_id"])
@@ -605,23 +694,23 @@ async def cmd_baki(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         lines.append(f"🔥 Streak {streak} hari bawah bajet")
     if snap.today_budget < snap.daily_aim - 0.01:
         lines.append(f"\nBajet hari ni bawah aim you ({rm(snap.daily_aim)}) sebab terlebih sebelum ni.")
-    elif snap.today_budget > snap.daily_aim + 0.01:
+    elif snap.today_budget > snap.daily_aim + 0.01 and snap.baki_today >= 0:
         lines.append(f"\nBajet hari ni atas aim you ({rm(snap.daily_aim)}) 🎉")
     warn, kb = warning_lines(snap, user["floor"])
-    await update.message.reply_text("\n".join(lines + warn), parse_mode=HTML, reply_markup=kb)
+    await update.effective_message.reply_text("\n".join(lines + warn), parse_mode=HTML, reply_markup=kb)
 
 
 async def cmd_hari(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     tg_id = update.effective_user.id
     with db.connect() as c:
         if db.get_user(c, tg_id) is None:
-            await update.message.reply_text("Taip /start dulu untuk set plan 🙂")
+            await update.effective_message.reply_text("Taip /start dulu untuk set plan 🙂")
             return
         rows = db.txns_on(c, tg_id, db.today())
     if not rows:
-        await update.message.reply_text("Belum ada belanja hari ni 🙂")
+        await update.effective_message.reply_text("Belum ada belanja hari ni 🙂")
         return
-    await update.message.reply_text("<b>Hari ni</b>\n" + txn_list(rows), parse_mode=HTML)
+    await update.effective_message.reply_text("<b>Hari ni</b>\n" + txn_list(rows), parse_mode=HTML)
 
 
 def txn_list(rows) -> str:
@@ -642,11 +731,11 @@ async def cmd_undo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             return
         row = db.delete_last_txn(c, tg_id)
         if row is None:
-            await update.message.reply_text("Tiada apa nak dipadam.")
+            await update.effective_message.reply_text("Tiada apa nak dipadam.")
             return
         db.log_event(c, tg_id, "undo", txn=row["id"])
         snap = service.snapshot(c, user)
-    await update.message.reply_text(
+    await update.effective_message.reply_text(
         f"🗑 Dipadam: {rm(row['amount'])} {esc(row['merchant']) or CATEGORY_LABEL[row['category']]}\n\n" + "\n".join(baki_lines(snap)),
         parse_mode=HTML)
 
@@ -656,11 +745,11 @@ async def cmd_tabung(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     with db.connect() as c:
         user = db.get_user(c, tg_id)
         if user is None:
-            await update.message.reply_text("Taip /start dulu untuk set plan 🙂")
+            await update.effective_message.reply_text("Taip /start dulu untuk set plan 🙂")
             return
         snap = service.snapshot(c, user)
         saved_cycle = sum(a for d, a in db.saved_by_day(c, tg_id).items() if d >= snap.cycle_start)
-    await update.message.reply_text(
+    await update.effective_message.reply_text(
         f"🐷 Tabung: <b>{rm(snap.tabung)}</b>\n"
         f"Simpan dari bajet makan bulan ni: {rm(saved_cycle)}\n\n"
         "Tabung bertambah bila belanja makan bawah bajet hari tu. "
@@ -669,7 +758,7 @@ async def cmd_tabung(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
 async def cmd_padam(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     kb = Kb([[Btn("Ya, padam semua", callback_data="del:yes"), Btn("Tak jadi", callback_data="del:no")]])
-    await update.message.reply_text("Padam <b>semua</b> data you dari BakiBot? Tak boleh undo.",
+    await update.effective_message.reply_text("Padam <b>semua</b> data you dari BakiBot? Tak boleh undo.",
                                     parse_mode=HTML, reply_markup=kb)
 
 
@@ -689,21 +778,59 @@ async def on_delete(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def cmd_web(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not config.WEB_URL:
-        await update.message.reply_text("🌐 Web dashboard akan datang tak lama lagi!")
+        await update.effective_message.reply_text("🌐 Web dashboard akan datang tak lama lagi!")
         return
     from .web import LINK_DAYS, login_url
     kb = Kb([
         [Btn("📊 Buka dashboard", web_app=WebAppInfo(url=config.WEB_URL))],
         [Btn("🌐 Buka di browser / laptop", url=login_url(update.effective_user.id))],
     ])
-    await update.message.reply_text(
+    await update.effective_message.reply_text(
         "📊 Dashboard BakiBot\n\nButang pertama buka terus dalam Telegram. "
         f"Butang kedua untuk browser biasa; link tu peribadi dan sah {LINK_DAYS} hari, jangan kongsi ya.",
         reply_markup=kb)
 
 
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.message.reply_text(help_text(), parse_mode=HTML, reply_markup=LOG_KB)
+    await send_help(update.effective_message)
+
+
+async def cmd_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.effective_message.reply_text("<b>☰ Menu</b>: tekan apa you nak 👇", parse_mode=HTML,
+                                              reply_markup=menu_kb())
+
+
+async def menu_undo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Undo from a button asks first, since a stray tap is easy."""
+    tg_id = update.effective_user.id
+    with db.connect() as c:
+        if db.get_user(c, tg_id) is None:
+            await update.effective_message.reply_text("Taip /start dulu untuk set plan 🙂")
+            return
+        row = db.last_txn(c, tg_id)
+    if row is None:
+        await update.effective_message.reply_text("Tiada apa nak dipadam.")
+        return
+    what = esc(row["merchant"]) or CATEGORY_LABEL[row["category"]]
+    kb = Kb([[Btn("🗑 Ya, padam", callback_data=f"tx:undo:{row['id']}"), Btn("Tak jadi", callback_data="tx:cancel")]])
+    await update.effective_message.reply_text(
+        f"Padam rekod terakhir: <b>{rm(row['amount'])}</b> {what}?", parse_mode=HTML, reply_markup=kb)
+
+
+async def on_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    q = update.callback_query
+    await q.answer()
+    context.user_data.pop("await", None)
+    action = MENU_ACTIONS.get(q.data.split(":")[1])
+    if action:
+        await action(update, context)
+
+
+MENU_ACTIONS = {
+    "baki": cmd_baki, "hari": cmd_hari, "undo": menu_undo, "tabung": cmd_tabung,
+    "duitmasuk": lambda u, c: cmd_duitmasuk(u, c), "geng": lambda u, c: cmd_geng(u, c), "demo": lambda u, c: cmd_demo(u, c),
+    "padam": cmd_padam, "menu": cmd_menu,
+}
 
 
 # Geng Jimat (savings circles) -------------------------------------------------------------
@@ -762,13 +889,13 @@ async def cmd_geng(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     tg_id = update.effective_user.id
     with db.connect() as c:
         if db.get_user(c, tg_id) is None:
-            await update.message.reply_text("Taip /start dulu untuk set plan 🙂")
+            await update.effective_message.reply_text("Taip /start dulu untuk set plan 🙂")
             return
     context.user_data.pop("await", None)
     if context.args:  # /geng K7M2QX
-        await geng_join_reply(update.message, tg_id, "".join(context.args))
+        await geng_join_reply(update.effective_message, tg_id, "".join(context.args))
         return
-    await show_geng(update.message, tg_id)
+    await show_geng(update.effective_message, tg_id)
 
 
 async def on_geng(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -804,7 +931,7 @@ async def geng_name_received(update: Update, context: ContextTypes.DEFAULT_TYPE,
         await update.message.reply_text(GENG_JOIN_MSG["full"])
         return
     await update.message.reply_text(
-        f"🎉 Geng <b>{esc(name.strip()[:30])}</b> siap!\n\nKongsi kod ni dengan kawan: <code>{code}</code>\n"
+        f"🎉 {'' if name.strip().lower().startswith('geng') else 'Geng '}<b>{esc(name.strip()[:30])}</b> siap!\n\nKongsi kod ni dengan kawan: <code>{code}</code>\n"
         f"Dorang taip <code>/geng {code}</code> dalam bot, atau masuk kod kat website.", parse_mode=HTML)
 
 
@@ -849,10 +976,10 @@ async def cmd_demo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         user = db.get_user(c, tg_id)
     if user is not None and not user["is_demo"]:
         kb = Kb([[Btn("Ya, guna data contoh", callback_data="dm:go"), Btn("Tak jadi", callback_data="dm:no")]])
-        await update.message.reply_text(
+        await update.effective_message.reply_text(
             "Mod demo akan <b>ganti</b> data you dengan data contoh. Teruskan?", parse_mode=HTML, reply_markup=kb)
         return
-    await run_demo(update.message, context, update.effective_user)
+    await run_demo(update.effective_message, context, update.effective_user)
 
 
 async def demo_from_onboarding(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -1048,9 +1175,9 @@ async def ask_income_kind(message) -> None:
 async def cmd_duitmasuk(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     with db.connect() as c:
         if db.get_user(c, update.effective_user.id) is None:
-            await update.message.reply_text("Taip /start dulu untuk set plan 🙂")
+            await update.effective_message.reply_text("Taip /start dulu untuk set plan 🙂")
             return
-    await ask_income_kind(update.message)
+    await ask_income_kind(update.effective_message)
 
 
 async def on_income_kind(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1262,6 +1389,7 @@ async def post_init(app: Application) -> None:
         ("web", "Dashboard"),
         ("demo", "Cuba dengan data contoh"),
         ("padam", "Padam semua data"),
+        ("menu", "Semua feature (butang)"),
         ("help", "Bantuan"),
     ])
     if app.job_queue is not None:
@@ -1281,7 +1409,8 @@ def build_app(token: str) -> Application:
     app = Application.builder().token(token).post_init(post_init).post_shutdown(post_shutdown).build()
     number = filters.TEXT & ~filters.COMMAND
     onboarding = ConversationHandler(
-        entry_points=[CommandHandler("start", start), CommandHandler("plan", start)],
+        entry_points=[CommandHandler("start", start), CommandHandler("plan", start),
+                      CallbackQueryHandler(start, pattern=r"^mn:plan$")],
         states={
             ASK_INCOME: [MessageHandler(number, got_income)],
             ASK_PAYDAY: [MessageHandler(number, got_payday)],
@@ -1307,6 +1436,8 @@ def build_app(token: str) -> Application:
     app.add_handler(CommandHandler("demo", cmd_demo))
     app.add_handler(CommandHandler("web", cmd_web))
     app.add_handler(CommandHandler("help", cmd_help))
+    app.add_handler(CommandHandler("menu", cmd_menu))
+    app.add_handler(CallbackQueryHandler(on_menu, pattern=r"^mn:"))
     app.add_handler(CallbackQueryHandler(on_category, pattern=r"^cat:"))
     app.add_handler(CallbackQueryHandler(on_txn_action, pattern=r"^tx:"))
     app.add_handler(CallbackQueryHandler(on_checkin, pattern=r"^chk:"))

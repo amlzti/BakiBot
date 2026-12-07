@@ -30,6 +30,8 @@ BakiBot never connects to your bank. It only knows what you tell it.
 
 ## Commands
 
+You don't need to type these: tap **📊 Baki**, **🐷 Tabung** or **☰ Menu** under the chat and every feature is a button. Typing still works:
+
 | Command | What it does |
 |---|---|
 | `/start` | Set up your monthly plan |
@@ -42,6 +44,7 @@ BakiBot never connects to your bank. It only knows what you tell it.
 | `/web` | Open the website |
 | `/demo` | Try with example data |
 | `/padam` | Delete all your data |
+| `/menu` | All features as buttons |
 
 ## Run it yourself
 

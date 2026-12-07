@@ -210,10 +210,14 @@ def set_category(c: sqlite3.Connection, tg_id: int, txn_id: int, category: str) 
     c.execute("UPDATE txns SET category=? WHERE id=? AND tg_id=?", (category, txn_id, tg_id))
 
 
-def delete_last_txn(c: sqlite3.Connection, tg_id: int) -> sqlite3.Row | None:
-    row = c.execute(
+def last_txn(c: sqlite3.Connection, tg_id: int) -> sqlite3.Row | None:
+    return c.execute(
         "SELECT * FROM txns WHERE tg_id=? AND deleted=0 ORDER BY id DESC LIMIT 1", (tg_id,)
     ).fetchone()
+
+
+def delete_last_txn(c: sqlite3.Connection, tg_id: int) -> sqlite3.Row | None:
+    row = last_txn(c, tg_id)
     if row:
         c.execute("UPDATE txns SET deleted=1 WHERE id=?", (row["id"],))
     return row
