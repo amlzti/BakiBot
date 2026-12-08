@@ -167,3 +167,4 @@ Universiti Teknologi PETRONAS, ILMUcode: Jom Bina Hackathon 2026.
 - `bakibot/budget.py` – budget maths
 - `bakibot/parsing.py` – reading what you type
 - `bakibot/db.py`, `bakibot/service.py` – database and tabung
+- disclaimer: ILMUcode (backend) & claude (design & brainstorming) are being used in creating this bot
